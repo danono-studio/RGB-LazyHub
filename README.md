@@ -27,7 +27,7 @@ RGB Hub is a friendly interface on top of [OpenRGB](https://codeberg.org/OpenRGB
 
 ## Install
 
-1. Download `RGB_Hub_Setup_x.y.z.exe` from the [Releases page](https://github.com/henrydino0405/RGB-LazyHub/releases/latest) and run it.
+1. Download `RGB_Hub_Setup_x.y.z.exe` from the [Releases page](https://github.com/danono-studio/RGB-LazyHub/releases/latest) and run it.
 2. The installer is not code-signed, so Windows SmartScreen may warn you. Choose **More info → Run anyway** if you trust it.
 3. For **memory (RAM) lighting**, also install the [PawnIO](https://github.com/namazso/PawnIO.Setup/releases) driver. Some older motherboards need it too, for example ASRock and Gigabyte models whose lighting is on the SMBus. USB devices and most graphics cards work without it.
 
@@ -45,7 +45,7 @@ Requires 64-bit Windows 10 or 11. Windows asks for administrator rights during i
 - **Quitting RGB Hub** leaves the last colors on, and the OpenRGB server keeps running in the background until you restart Windows. That way the next start needs no administrator prompt.
 - **Scenes and profiles** can replace effects you gave to single devices. RGB Hub asks first when you apply a scene.
 - **Photosensitive?** Avoid the Strobe, Police and Lightning effects, which flash. Random effects never pick Strobe or Police.
-- **Reporting a problem:** open Settings, click **Copy diagnostics** and paste the text into a [new issue](https://github.com/henrydino0405/RGB-LazyHub/issues/new). It lists your lighting devices and recent events. Nothing is sent by itself.
+- **Reporting a problem:** open Settings, click **Copy diagnostics** and paste the text into a [new issue](https://github.com/danono-studio/RGB-LazyHub/issues/new). It lists your lighting devices and recent events. Nothing is sent by itself.
 
 Lighting is tested on one PC so far: ASUS ROG STRIX B850-F, ASUS ROG Astral RTX 5090, Corsair Vengeance RGB DDR5, Razer Basilisk V3 Pro and Mouse Dock Pro, ASUS ROG Azoth X. Reports about other hardware are welcome.
 

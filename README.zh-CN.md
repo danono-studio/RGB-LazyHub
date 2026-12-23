@@ -27,7 +27,7 @@ RGB Hub 以 [OpenRGB](https://codeberg.org/OpenRGB/OpenRGB) 控制硬件，安�
 
 ## 安装
 
-1. 到 [Releases 页面](https://github.com/henrydino0405/RGB-LazyHub/releases/latest)下载 `RGB_Hub_Setup_x.y.z.exe` 并运行。
+1. 到 [Releases 页面](https://github.com/danono-studio/RGB-LazyHub/releases/latest)下载 `RGB_Hub_Setup_x.y.z.exe` 并运行。
 2. 安装文件没有代码签名，Windows SmartScreen 可能会警告。信任的话请按“其他信息 → 仍要运行”。
 3. 要控制**内存灯光**，请另外安装 [PawnIO](https://github.com/namazso/PawnIO.Setup/releases) 驱动程序。部分较旧的主板也需要，例如灯光走 SMBus 的 ASRock 和 Gigabyte 机型。USB 设备和大多数显卡不需要。
 
@@ -45,7 +45,7 @@ RGB Hub 以 [OpenRGB](https://codeberg.org/OpenRGB/OpenRGB) 控制硬件，安�
 - **结束 RGB Hub** 后，灯会停在最后的颜色，OpenRGB 服务器会继续在后台运行，直到重启电脑。这样下次启动就不需要再确认管理员权限。
 - **场景和配置文件**可能会换掉你为单个设备设置的灯效。应用场景前，RGB Hub 会先询问。
 - **光敏感者**请避免“闪烁”“警示灯”“闪电”这三种会闪动的灯效。随机灯效不会选到“闪烁”和“警示灯”。
-- **反馈问题：** 打开设置，按“复制诊断信息”，再贴到[新的 Issue](https://github.com/henrydino0405/RGB-LazyHub/issues/new)。内容是你的灯光设备和最近的事件，不会自动发送。
+- **反馈问题：** 打开设置，按“复制诊断信息”，再贴到[新的 Issue](https://github.com/danono-studio/RGB-LazyHub/issues/new)。内容是你的灯光设备和最近的事件，不会自动发送。
 
 灯光目前只在一台电脑上测试过：ASUS ROG STRIX B850-F、ASUS ROG Astral RTX 5090、Corsair Vengeance RGB DDR5、Razer Basilisk V3 Pro 与 Mouse Dock Pro、ASUS ROG Azoth X。欢迎反馈其他硬件的使用情况。
 
