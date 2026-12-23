@@ -7,6 +7,7 @@ import time
 
 import engine as eng
 import i18n
+import updates
 from effects import random_fx
 from i18n import t
 from tray import TrayIcon
@@ -23,6 +24,7 @@ class Background:
         self.tray = TrayIcon(ICON_PATH, "RGB Hub", self._tray_menu, lambda action: self.events.put((action, None)))
         self.shuffle_next = 0
         self.restart_shuffle()
+        self.update, self.update_next = None, time.monotonic() + updates.FIRST_SEC  # newer version, next check
         self.latest = {}  # last "status" and "devices" events, for a window that opens later
         self.history = collections.deque(maxlen=40)  # (time, text) of recent events, for the diagnostics
 
@@ -33,7 +35,8 @@ class Background:
             threading.Thread(target=accept, args=(listener, self.events), daemon=True).start()
 
     def _tray_menu(self):
-        return [("show", t("tray.show")), ("power", t("tray.power")), ("random", t("tray.random")), None,
+        update = [("update_page", t("tray.update", version=self.update))] if self.update else []
+        return update + [("show", t("tray.show")), ("power", t("tray.power")), ("random", t("tray.random")), None,
                 ("quit", t("tray.quit"))]
 
     def log(self, text):
@@ -54,6 +57,23 @@ class Background:
         self.push()
         return fx
 
+    # --- New versions ---
+    def check_update_if_due(self):
+        if self.cfg["update_check"] and time.monotonic() >= self.update_next:
+            self.update_next = time.monotonic() + updates.EVERY_SEC
+            threading.Thread(target=lambda: self.events.put(("update", updates.latest_version())), daemon=True).start()
+
+    def _update_answer(self, version):
+        if version is None:
+            self.log("update check failed")
+            self.update_next = time.monotonic() + updates.RETRY_SEC
+            return
+        self.update = version if updates.is_newer(version) and self.cfg["update_check"] else None
+        if self.update and self.cfg["update_seen"] != version and self.tray.notify(
+                t("update.title", version=version), t("update.text")):
+            self.cfg["update_seen"] = version  # one notification per version; the button in the window stays
+            self._save()
+
     def push(self):
         self.engine.set_state(eng.engine_state(self.cfg))
 
@@ -68,6 +88,11 @@ class Background:
         elif kind == "devices" and eng.remember_zone_sizes(self.cfg, payload):
             self.push()
             self._save()
+        elif kind == "update":
+            self._update_answer(payload)
+        elif kind == "update_page":
+            updates.open_page()
+            return True
         elif kind in ("resume", "lock", "unlock"):
             self.log(kind)
             if kind == "resume":
@@ -87,6 +112,7 @@ class Background:
         """The tray without a window. Returns True to open the window, False to quit."""
         while True:
             self.shuffle_if_due()
+            self.check_update_if_due()
             try:
                 kind, payload = self.events.get(timeout=1)
             except queue.Empty:

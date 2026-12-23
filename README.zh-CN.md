@@ -23,6 +23,7 @@ RGB Hub 以 [OpenRGB](https://codeberg.org/OpenRGB/OpenRGB) 控制硬件，安�
 - 繁体中文、简体中文与英文
 - 在系统托盘运行，可开机自动启动且不会跳 UAC
 - 可以在锁定电脑时关灯，睡眠唤醒后会恢复灯效
+- 有新版本时会通知你，不会自己安装
 - 占用资源少：开机自动启动时，打开窗口才会加载界面，OpenRGB 也不会创建窗口
 
 ## 安装
@@ -41,7 +42,7 @@ RGB Hub 以 [OpenRGB](https://codeberg.org/OpenRGB/OpenRGB) 控制硬件，安�
 - **ARGB 接口不亮？** 主板无法得知接了几颗灯。请按设备旁的“灯数”填入数量。
 - **NZXT 设备**默认交给 NZXT CAM 控制，可以在设置里更改。
 - **找不到设备？** RGB Hub 可以控制 OpenRGB 支持的设备，另外加上 ASUS ROG Azoth X 键盘（接线或使用专属接收器，不含 ROG Omni 接收器）。这把键盘整把同一个颜色，没有逐键灯效。请查看 [OpenRGB 支持列表](https://openrgb.org/devices.html)。
-- **开机自动启动**会创建一个计划任务，以管理员权限运行 RGB Hub，登录时就不会跳 UAC。因此 RGB Hub 一定会装在 `Program Files`，OpenRGB 也使用那里专属的设置文件夹，不会加载用户文件夹里的插件。
+- **开机自动启动**会创建一个计划任务，以管理员权限运行 RGB Hub，登录时就不会跳 UAC。因此安装程序会保护你选的文件夹，只有管理员能更改；其他程序可以替换的位置则不能选。直接放在磁盘下的新文件夹（例如 `D:\RGB Hub`）就可以。OpenRGB 也使用那里专属的设置文件夹，不会加载用户文件夹里的插件。
 - **结束 RGB Hub** 后，灯会停在最后的颜色，OpenRGB 服务器会继续在后台运行，直到重启电脑。这样下次启动就不需要再确认管理员权限。
 - **场景和配置文件**可能会换掉你为单个设备设置的灯效。应用场景前，RGB Hub 会先询问。
 - **光敏感者**请避免“闪烁”“警示灯”“闪电”这三种会闪动的灯效。随机灯效不会选到“闪烁”和“警示灯”。
@@ -49,7 +50,7 @@ RGB Hub 以 [OpenRGB](https://codeberg.org/OpenRGB/OpenRGB) 控制硬件，安�
 
 灯光目前只在一台电脑上测试过：ASUS ROG STRIX B850-F、ASUS ROG Astral RTX 5090、Corsair Vengeance RGB DDR5、Razer Basilisk V3 Pro 与 Mouse Dock Pro、ASUS ROG Azoth X。欢迎反馈其他硬件的使用情况。
 
-RGB Hub 只和你电脑上的 OpenRGB 沟通，不收集数据，也不会发送任何东西到网络。设置存放在 `%APPDATA%\RGB Hub`。
+RGB Hub 通过你电脑上的 OpenRGB 控制灯光，不收集任何数据。它唯一的网络连接是每天向 GitHub 查询一次最新版本号；和浏览任何网站一样，GitHub 会看到你的 IP 地址。在设置里关掉“有新版本时通知我”，就完全不会连接。设置存放在 `%APPDATA%\RGB Hub`。
 
 ## 自行构建
 

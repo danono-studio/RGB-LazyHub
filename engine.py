@@ -3,6 +3,7 @@ import base64
 import copy
 import ctypes
 import glob
+import html
 import json
 import os
 import re
@@ -20,7 +21,7 @@ from asus_keyboard import AsusKeyboard, find_keyboards
 from effects import COLOR_MODES, DEFAULT_FX, EFFECTS, compute_colors, is_animated
 from i18n import LANGUAGES
 
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.3.0"
 FROZEN = getattr(sys, "frozen", False)  # True when packaged by PyInstaller
 APP_DIR = os.path.dirname(sys.executable if FROZEN else os.path.abspath(__file__))
 APPDATA = os.environ.get("APPDATA") or APP_DIR
@@ -29,7 +30,7 @@ DATA_DIR = os.path.join(APPDATA, "RGB Hub")
 CONFIG_PATH = os.path.join(DATA_DIR, "config.json")
 OPENRGB_USER_DIR = os.path.join(APPDATA, "OpenRGB")
 # OpenRGB loads plugins from its settings folder. When it runs as administrator, that folder must be
-# one that only administrators can change: this one is inside Program Files.
+# one that only administrators can change: the installer protects the folder of the program.
 OPENRGB_PROTECTED_DIR = os.path.join(APP_DIR, "openrgb-config")
 START_OPENRGB, DETECT_NZXT = "--start-openrgb", "--detect-nzxt"
 TASK_NAME = "RGB Hub"
@@ -84,7 +85,7 @@ def _valid(key, value):
         return value in COLOR_MODES
     if key == "reverse":
         return isinstance(value, bool)
-    return isinstance(value, (int, float)) and 0 <= value <= 100
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= 100
 
 
 def clean_fx(fx):
@@ -135,6 +136,8 @@ def load_config():
         "close_to_tray": get("close_to_tray", bool, True),
         "ignore_nzxt": get("ignore_nzxt", bool, True),
         "lock_off": get("lock_off", bool, False),
+        "update_check": get("update_check", bool, True),
+        "update_seen": get("update_seen", str, "")[:20],  # version the user was already told about
     }
 
 
@@ -206,13 +209,13 @@ def autostart_command():
     utf16 = r.stdout[:2] in (b"\xff\xfe", b"\xfe\xff")
     xml = r.stdout.decode("utf-16" if utf16 else "mbcs", errors="ignore")
     start = xml.find("<Command>")
-    return xml[start + 9:xml.find("</Command>")].strip().strip('"') if start >= 0 else ""
+    return html.unescape(xml[start + 9:xml.find("</Command>")]).strip().strip('"') if start >= 0 else ""
 
 
 def autostart_script(enabled, exe, args, folder):
     """PowerShell that creates or removes the task."""
     def q(s):
-        return "'" + s.replace("'", "''") + "'"
+        return "'" + re.sub("(['\u2018\u2019\u201a\u201b])", r"\1\1", s) + "'"  # PowerShell accepts all of these as quotes
 
     # Only Windows' own modules: a module in the user's folder would run as administrator
     script = r'$env:PSModulePath = "$PSHOME\Modules"; '
@@ -457,8 +460,10 @@ class Engine(threading.Thread):
 
     def _reapply_after_sleep(self):
         if self.reapply_at and time.monotonic() >= self.reapply_at[0]:
-            self.reapply_at = self.reapply_at[1:]
             with self.io:
+                if None in self.client.devices:  # still being listed: try again with the next frame
+                    return
+                self.reapply_at = self.reapply_at[1:]
                 self.keyboard_retry = 0
                 self._prepare_devices()
 

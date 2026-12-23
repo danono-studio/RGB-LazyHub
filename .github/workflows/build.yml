@@ -82,6 +82,29 @@ jobs:
           if ($uninstall.ExitCode) { throw "Uninstall failed: $($uninstall.ExitCode)" }
           if (Test-Path "$app\RGB Hub.exe") { throw 'RGB Hub.exe was not removed' }
 
+      - name: Install to other folders
+        timeout-minutes: 5
+        run: |
+          $installer = (Get-Item dist\*.exe).FullName
+          $silent = '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          function Install($Folder) { (Start-Process $installer -Wait -PassThru -ArgumentList ($silent + "/DIR=`"$Folder`"")).ExitCode }
+          $app = "$env:SystemDrive\RGB Hub Test"
+          if ($code = Install $app) { throw "Setup failed: $code" }
+          if (-not (Test-Path "$app\RGB Hub.exe")) { throw 'RGB Hub.exe is not in the chosen folder' }
+          $acl = (Get-Acl $app).Access | ForEach-Object { "$($_.IdentityReference) $($_.FileSystemRights)" }
+          $acl
+          if ($acl | Where-Object { $_ -notmatch '^(NT AUTHORITY\\SYSTEM|BUILTIN\\Administrators) FullControl$|^BUILTIN\\Users ReadAndExecute, Synchronize$' }) {
+              throw 'Others can change the folder'
+          }
+          $uninstall = Start-Process "$app\unins000.exe" -Wait -PassThru -ArgumentList $silent
+          if ($uninstall.ExitCode -or (Test-Path $app)) { throw 'The folder was not removed' }
+          # Folders that other programs can replace, or that contain something else, are refused
+          New-Item -ItemType Directory "$env:SystemDrive\Shared", "$env:SystemDrive\Used\Files" | Out-Null
+          foreach ($folder in "$env:USERPROFILE\RGB Hub", "$env:SystemDrive\Shared\RGB Hub", "$env:SystemDrive\Used") {
+              if (-not (Install $folder)) { throw "$folder was accepted" }
+              if (Test-Path "$folder\RGB Hub.exe") { throw "Files were copied to $folder" }
+          }
+
       - name: Show SHA-256
         run: |
           Get-FileHash dist\*.exe -Algorithm SHA256 | ForEach-Object { "``$($_.Hash.ToLower())``  $(Split-Path $_.Path -Leaf)" } |

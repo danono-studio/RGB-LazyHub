@@ -17,6 +17,8 @@ import asus_keyboard  # noqa: E402
 import background  # noqa: E402
 import engine  # noqa: E402
 import i18n  # noqa: E402
+import lights  # noqa: E402
+import updates  # noqa: E402
 from effects import CATEGORIES, DEFAULT_FX, EFFECTS, RANDOM_EXCLUDE, compute_colors, is_animated, random_fx  # noqa: E402
 
 
@@ -78,7 +80,7 @@ class Translations(unittest.TestCase):
     def test_simplified_chinese(self):
         self.addCleanup(i18n.set_language, "en")
         i18n.set_language("cn")
-        self.assertEqual((i18n.t("power_on"), i18n.t("type.DRAM")), ("💡  灯光：开", "内存"))
+        self.assertEqual((i18n.t("power_on"), i18n.t("type.DRAM")), ("已开灯", "内存"))
         texts = [zh for zh, _ in i18n.STRINGS.values()] + [s for zh, _ in i18n.EFFECT_TEXT.values() for s in zh]
         for text in map(i18n.simplify, texts):
             for c in text:
@@ -147,7 +149,8 @@ class Settings(unittest.TestCase):
         fx = {**DEFAULT_FX, "effect": "fire", "speed": 7}
         good = {"global": fx, "overrides": {"GPU": fx}, "disabled": ["RAM"], "power": False, "zone_sizes": {"A|B": 60},
                 "profiles": {"p": {"global": fx, "overrides": {}}}, "shuffle": {"enabled": True, "interval": 300},
-                "language": "en", "theme": "light", "close_to_tray": False, "ignore_nzxt": False, "lock_off": True}
+                "language": "en", "theme": "light", "close_to_tray": False, "ignore_nzxt": False, "lock_off": True,
+                "update_check": False, "update_seen": "1.4.0"}
         self.assertEqual(self.load(good)[0], good)
 
 
@@ -218,6 +221,36 @@ class BackgroundTest(unittest.TestCase):
         self.run_with("unlock", "resume", "quit")
         self.assertEqual((self.engine.dark, self.engine.resumes), (False, 1))
 
+    def test_tells_about_a_new_version_once(self):
+        shown = []
+        self.bg.tray.notify = lambda title, text: shown.append(title) or True
+        self.run_with(("update", "1.0.0"), ("update", None), "quit")  # older; GitHub could not be reached
+        self.assertEqual((self.bg.update, shown), (None, []))
+        self.run_with(("update", "99.0.0"), ("update", "99.0.0"), "quit")
+        self.assertEqual((self.bg.update, len(shown)), ("99.0.0", 1))
+        self.assertEqual(engine.load_config()["update_seen"], "99.0.0")
+        self.assertEqual(self.bg._tray_menu()[0][0], "update_page")
+
+    def test_does_not_ask_for_versions_when_turned_off(self):
+        self.addCleanup(setattr, updates, "latest_version", updates.latest_version)
+        asked = threading.Event()
+        updates.latest_version = lambda: asked.set() or "1.0.0"
+        self.bg.update_next = 0
+        self.bg.cfg["update_check"] = False
+        self.bg.check_update_if_due()
+        self.assertFalse(asked.wait(0.2))
+        self.bg.cfg["update_check"] = True
+        self.bg.check_update_if_due()
+        self.assertTrue(asked.wait(2))
+        self.assertGreater(self.bg.update_next, time.monotonic() + 3600)
+
+    def test_only_real_version_numbers_count(self):
+        self.assertEqual(updates.parse("v1.10.2"), (1, 10, 2))
+        for text in (None, 5, "", "1.3", "1.3.0-beta", "99.0.0; calc", "1.3.0\n", "99999.0.0"):
+            self.assertIsNone(updates.parse(text), text)
+            self.assertFalse(updates.is_newer(text), text)
+        self.assertFalse(updates.is_newer(engine.APP_VERSION))
+
     def test_shuffle_is_not_written_to_disk(self):
         self.bg.cfg["shuffle"]["enabled"] = True
         self.assertIsNone(self.bg.shuffle_if_due())
@@ -273,12 +306,16 @@ class EngineTest(unittest.TestCase):
 
     def test_devices_are_set_up_again_after_sleep(self):
         e, calls = self.make(), []
+        e.client = types.SimpleNamespace(devices=[None])
         e._prepare_devices = lambda: calls.append(1)
         e._reapply_after_sleep()
         e.resumed()
         e._reapply_after_sleep()
         self.assertEqual(calls, [])  # not immediately
         e.reapply_at = [0, 0]
+        e._reapply_after_sleep()
+        self.assertEqual(calls, [])  # OpenRGB is still listing its devices
+        e.client.devices = [self.a]
         for _ in range(4):
             e._reapply_after_sleep()
         self.assertEqual(len(calls), 2)
@@ -357,6 +394,140 @@ class EngineTest(unittest.TestCase):
 
     def test_unknown_effect_falls_back(self):
         self.assertEqual(engine.clean_fx({"effect": "gone", "speed": 7})["effect"], "static")
+
+
+class StartWithWindowsTest(unittest.TestCase):
+    def test_folder_names_cannot_end_the_quoted_text(self):
+        for quote in "'\u2018\u2019\u201a\u201b":
+            script = engine.autostart_script(True, f"D:\\a{quote}b\\RGB Hub.exe", "--minimized", "D:\\")
+            self.assertIn(f"'D:\\a{quote}{quote}b\\RGB Hub.exe'", script)
+
+    def test_reads_a_folder_name_with_an_ampersand(self):
+        xml = "<Exec><Command>D:\\R&amp;B\\RGB Hub.exe</Command></Exec>".encode("utf-16")
+        run, engine.subprocess.run = engine.subprocess.run, lambda *a, **k: types.SimpleNamespace(returncode=0, stdout=xml)
+        try:
+            self.assertEqual(engine.autostart_command(), "D:\\R&B\\RGB Hub.exe")
+        finally:
+            engine.subprocess.run = run
+
+
+class LightsTest(unittest.TestCase):
+    def test_every_effect_has_a_sample(self):
+        for effect in EFFECTS:
+            png = lights.sample({"effect": effect}, 30, 6)
+            self.assertTrue(png.startswith(b"\x89PNG"), effect)
+
+    def test_bar_has_the_right_size_at_any_width(self):
+        for width, height in ((50, 32), (51, 33), (853, 47)):
+            for color in ((0, 0, 0), (255, 255, 255), (255, 0, 0)):
+                ppm = lights.bar([color] * lights.BAR_LEDS, width, height, (19, 19, 21), (39, 39, 43))
+                self.assertEqual(len(ppm), len(b"P6 %d %d 255\n" % (width, height)) + width * height * 3)
+
+
+class WindowTest(unittest.TestCase):
+    """The real window with a simulated engine. Must stay the last class: Security checks that the
+    window's libraries are not loaded before."""
+
+    @classmethod
+    def setUpClass(cls):
+        import window
+        cls.window = window
+        folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(folder.cleanup)
+        cls.addClassCleanup(setattr, engine, "CONFIG_PATH", engine.CONFIG_PATH)
+        engine.CONFIG_PATH = os.path.join(folder.name, "config.json")
+        cls.engine = types.SimpleNamespace(set_state=lambda state: None, stop=lambda: None, resizes=[])
+        cls.engine.resize_zones = lambda *args: cls.engine.resizes.append(args)
+        bg = background.Background(lambda state, events: cls.engine)
+        bg.cfg.update(theme="light", language="en")
+        i18n.set_language("en")
+        bg.tray = types.SimpleNamespace(visible=True, stop=lambda: None)
+        cls.app = window.App(bg)
+        cls.addClassCleanup(cls.app.destroy)
+        cls.devices = [{"key": "Board", "name": "Board", "type": "MOTHERBOARD", "leds": 60, "zones": [("Header", 60, 300)]}]
+        bg.events.put(("devices", cls.devices))
+        cls.wait()
+
+    @classmethod
+    def wait(cls, seconds=0.5):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            cls.app.update()
+            time.sleep(0.01)
+
+    def test_theme_changes_without_hiding_the_window(self):
+        hidden = []
+        self.app.bind("<Unmap>", lambda e: hidden.append(e.widget) if e.widget is self.app else None)
+        for _ in range(2):
+            self.app._toggle_theme()
+            self.assertTrue(self.app.curtain.covers)
+            self.wait()
+            self.assertFalse(self.app.curtain.covers)
+        self.assertEqual(hidden, [])
+
+    def test_maximized_window_stays_maximized(self):
+        self.app.state("zoomed")
+        self.app._on_close()
+        self.assertEqual(self.app.state(), "withdrawn")
+        self.app._bring_to_front()
+        self.assertEqual(self.app.state(), "zoomed")
+        self.app.state("normal")
+
+    def test_own_effect_does_not_move_the_layout(self):
+        self.wait()
+        before = self.app.dev_scroll.winfo_rooty()
+        self.app._select_target("Board")
+        self.app._edit(effect="rainbow")
+        self.wait(0.2)
+        self.assertTrue(self.app.follow_btn.winfo_ismapped())
+        self.assertEqual(self.app.dev_scroll.winfo_rooty(), before)
+        self.app._reset_override()
+        self.app._select_target(None)
+
+    def test_switch_follows_its_setting_and_can_be_disabled(self):
+        switch, calls = self.app.reverse_sw, []
+        before, command, switch.command = switch.variable.get(), switch.command, lambda: calls.append(1)
+        try:
+            switch.enable(False)
+            switch.toggle()
+            self.assertEqual((switch.variable.get(), calls), (before, []))
+            switch.enable(True)
+            switch.toggle()
+            self.assertEqual((switch.variable.get(), calls), (not before, [1]))
+        finally:
+            switch.command = command
+            switch.variable.set(before)
+
+    def test_long_names_do_not_widen_the_window(self):
+        before = self.app.winfo_reqwidth()
+        self.app._set_status("ok", "st.profile_saved", name="X" * 200)
+        self.app.update_idletasks()
+        self.assertLessEqual(self.app.winfo_reqwidth(), max(before, self.app.winfo_width()))
+
+    def test_wrong_led_counts_are_refused(self):
+        def find(widget, kind):
+            for child in widget.winfo_children():
+                if isinstance(child, kind):
+                    yield child
+                yield from find(child, kind)
+
+        ctk = self.window.ctk
+        self.app._zone_dialog(self.devices[0])
+        dialog = next(c for c in self.app.winfo_children() if isinstance(c, self.window.Dialog))
+        self.wait()
+        entry = next(find(dialog, ctk.CTkEntry))
+        apply = next(b for b in find(dialog, ctk.CTkButton) if b.cget("text") == "Apply")
+        for text in ("", "abc", "-5", "301", "1.5"):
+            entry.delete(0, "end")
+            entry.insert(0, text)
+            apply.invoke()
+            self.assertTrue(dialog.winfo_exists(), text)
+        entry.delete(0, "end")
+        entry.insert(0, "120")
+        apply.invoke()
+        self.assertFalse(dialog.winfo_exists())
+        self.wait(0.2)
+        self.assertEqual(self.engine.resizes, [("Board", {"Header": 120})])
 
 
 if __name__ == "__main__":

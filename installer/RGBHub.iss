@@ -14,10 +14,14 @@ AppVerName={#AppName} {#AppVersion}
 AppPublisher={#AppName}
 VersionInfoVersion={#AppVersion}
 ; RGB Hub and OpenRGB can run as administrator, so they must be where only administrators can change
-; them. That is also why another folder cannot be chosen.
+; them. helper.ps1 checks the chosen folder and creates it with those permissions.
 PrivilegesRequired=admin
-DisableDirPage=yes
-UsePreviousAppDir=no
+; An update goes to the folder of the installed version
+DisableDirPage=auto
+UsePreviousAppDir=yes
+DirExistsWarning=no
+AllowNetworkDrive=no
+AllowUNCPath=no
 DefaultDirName={autopf}\{#AppName}
 DisableWelcomePage=no
 DisableProgramGroupPage=yes
@@ -48,6 +52,12 @@ en.ConfirmUninstall=Are you sure you want to remove %1?%n%nYour lighting setting
 en.DesktopIcon=Create a desktop shortcut
 en.Shortcuts=Shortcuts:
 en.LaunchApp=Start RGB Hub now
+en.Uninstall=Uninstall RGB Hub
+en.FolderDrive=RGB Hub can only be installed on a built-in drive that uses NTFS.%n%nPlease choose another folder.
+en.FolderShared=Other programs can change this location:%n%n%1%n%nRGB Hub can run as administrator, so it must be in a protected folder.
+en.FolderSuggest=Install to this folder instead?%n%n%1
+en.FolderNotEmpty=This folder already contains other files:%n%n%1%n%nPlease choose a new or empty folder.
+en.FolderFailed=This folder cannot be used:%n%n%1%n%nPlease choose another one.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:DesktopIcon}"; GroupDescription: "{cm:Shortcuts}"
@@ -69,6 +79,8 @@ Source: "helper.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "helper.ps1"; Flags: dontcopy
 
 [Dirs]
+; Created by helper.ps1 and not by Setup, which would therefore leave it behind
+Name: "{app}"; Flags: uninsalwaysuninstall
 Name: "{app}\openrgb-config"
 
 [UninstallDelete]
@@ -76,22 +88,74 @@ Type: filesandordirs; Name: "{app}\openrgb-config"
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; IconFilename: "{app}\rgbhub.ico"
+; The uninstaller itself is called unins000.exe, which nobody recognizes
+Name: "{app}\{cm:Uninstall}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; IconFilename: "{app}\rgbhub.ico"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\helper.ps1"" -Uninstall"; Flags: runhidden waituntilterminated; RunOnceId: "StopRGBHub"
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\helper.ps1"" -Close -Uninstall"; Flags: runhidden waituntilterminated; RunOnceId: "StopRGBHub"
 
 [Code]
-// Close RGB Hub and OpenRGB first, because files in use cannot be replaced
-function PrepareToInstall(var NeedsRestart: Boolean): String;
-var
-  ResultCode: Integer;
+const
+  FolderDrive = 2;
+  FolderShared = 3;
+  FolderNotEmpty = 4;
+
+function RunHelper(const Parameters: String): Integer;
 begin
   ExtractTemporaryFile('helper.ps1');
-  Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + ExpandConstant('{tmp}\helper.ps1') + '"',
-       '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  Result := '';
+  if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + ExpandConstant('{tmp}\helper.ps1') + '" ' + Parameters,
+              '', SW_HIDE, ewWaitUntilTerminated, Result) then
+    Result := -1;
+end;
+
+function FolderMessage(Code: Integer; const Folder: String): String;
+begin
+  case Code of
+    0: Result := '';
+    FolderDrive: Result := CustomMessage('FolderDrive');
+    FolderShared: Result := FmtMessage(CustomMessage('FolderShared'), [Folder]);
+    FolderNotEmpty: Result := FmtMessage(CustomMessage('FolderNotEmpty'), [Folder]);
+  else
+    Result := FmtMessage(CustomMessage('FolderFailed'), [Folder]);
+  end;
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  Folder, Suggested: String;
+  Code: Integer;
+begin
+  Result := True;
+  if (CurPageID <> wpSelectDir) or WizardSilent then
+    exit;
+  Folder := RemoveBackslashUnlessRoot(WizardDirValue);
+  Code := RunHelper('-Folder "' + Folder + '"');
+  if Code = 0 then
+    exit;
+  Result := False;
+  Suggested := AddBackslash(ExtractFileDrive(Folder)) + '{#AppName}';
+  if CompareText(ExtractFileDrive(Folder), ExpandConstant('{sd}')) = 0 then
+    Suggested := ExpandConstant('{autopf}\{#AppName}');
+  if (Code = FolderShared) and (CompareText(Suggested, Folder) <> 0) then
+  begin
+    if MsgBox(FolderMessage(Code, Folder) + #13#10#13#10 + FmtMessage(CustomMessage('FolderSuggest'), [Suggested]), mbConfirmation, MB_YESNO) = IDYES then
+      WizardForm.DirEdit.Text := Suggested;
+  end
+  else
+    MsgBox(FolderMessage(Code, Folder), mbError, MB_OK);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Folder: String;
+begin
+  Folder := RemoveBackslashUnlessRoot(WizardDirValue);
+  Result := FolderMessage(RunHelper('-Folder "' + Folder + '" -Create'), Folder);
+  // Close RGB Hub and OpenRGB, because files in use cannot be replaced
+  if Result = '' then
+    RunHelper('-Close');
 end;

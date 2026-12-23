@@ -10,11 +10,8 @@ FONTS = {"zh": "Microsoft JhengHei UI", "cn": "Microsoft YaHei UI", "en": "Segoe
 
 STRINGS = {
     # Header
-    "subtitle": ("全機燈效控制 · v{version}", "Whole-PC lighting · v{version}"),
-    "rescan": ("⟳  重新掃描", "⟳  Rescan"),
-    "scanning": ("掃描中…", "Scanning…"),
-    "power_on": ("💡  燈光：開", "💡  Lights: On"),
-    "power_off": ("💡  燈光：關", "💡  Lights: Off"),
+    "power_on": ("已開燈", "Lights on"),
+    "power_off": ("已關燈", "Lights off"),
 
     # Status
     "st.starting": ("啟動中…", "Starting…"),
@@ -40,7 +37,7 @@ STRINGS = {
     "st.nzxt": ("已更新 NZXT 設定，重新掃描中…", "NZXT setting updated, rescanning…"),
     "err.no_openrgb": ("找不到 OpenRGB.exe", "OpenRGB.exe was not found"),
     "err.no_reply": ("OpenRGB 伺服器沒有回應", "The OpenRGB server did not respond"),
-    "err.keeps_stopping": ("OpenRGB 一直停止，按「重新掃描」再試一次", "OpenRGB keeps stopping. Click Rescan to try again"),
+    "err.keeps_stopping": ("OpenRGB 一直停止，按右上角的 ⟳ 再試一次", "OpenRGB keeps stopping. Click ⟳ at the top right to try again"),
     "st.diagnostics": ("已複製診斷資訊，可以貼到問題回報", "Diagnostics copied, ready to paste into a report"),
     "err.not_connected": ("尚未連線到 OpenRGB", "Not connected to OpenRGB yet"),
 
@@ -54,7 +51,7 @@ STRINGS = {
     "scene.own_title": ("套用情境", "Apply scene"),
     "scene.own_ask": ("有 {count} 個裝置使用專屬燈效，要一起換成這個情境嗎？\n\n是：全部裝置都換\n否：保留專屬燈效",
                       "{count} device(s) have their own effect. Replace those too?\n\nYes: change every device\nNo: keep their own effects"),
-    "shuffle": ("🎲  自動隨機輪播", "🎲  Auto shuffle"),
+    "shuffle": ("自動隨機輪播", "Auto shuffle"),
     "shuffle.off": ("關閉", "Off"),
     "shuffle.paused": ("燈光關閉中，已暫停", "Paused, lights are off"),
     "shuffle.next": ("{time} 後換下一個", "Next in {time}"),
@@ -65,12 +62,10 @@ STRINGS = {
 
     # Devices
     "devices": ("裝置", "Devices"),
-    "devices.hint": ("點一下裝置可以單獨設定它的燈效", "Click a device to give it its own effect"),
     "devices.waiting": ("等待 OpenRGB…", "Waiting for OpenRGB…"),
     "devices.count": ("{count} 個裝置 · {leds} 顆 LED", "{count} devices · {leds} LEDs"),
     "devices.all": ("全部裝置", "All devices"),
-    "devices.all_badge": ("全部", "All"),
-    "device.leds": ("{leds} 顆 LED · {mode}", "{leds} LEDs · {mode}"),
+    "device.leds": ("{type} · {leds} 顆 LED · {mode}", "{type} · {leds} LEDs · {mode}"),
     "device.own": ("專屬：{name}", "Own: {name}"),
     "device.follow": ("跟隨全部", "Follows all"),
     "device.ignored": ("不控制", "Not controlled"),
@@ -88,17 +83,18 @@ STRINGS = {
     "type.other": ("裝置", "Device"),
     "zones.title": ("燈數設定", "LED counts"),
     "zones.hint": ("填入每個接頭上實際的燈珠數量", "Enter how many LEDs are connected to each header"),
+    "zones.invalid": ("紅框處請填 0 到上限之間的整數", "Enter a whole number from 0 to the maximum in the red boxes"),
     "zones.max": ("上限 {max}", "max {max}"),
 
     # Effects card
-    "fx.title": ("燈效 · {target}", "Effect · {target}"),
     "fx.hint_all": ("套用到所有「跟隨全部」的裝置", "Applies to every device that follows all"),
     "fx.hint_own": ("這個裝置使用專屬燈效，不受「全部裝置」影響", "This device has its own effect and ignores “All devices”"),
     "fx.hint_follow": ("目前跟隨全部裝置；在這裡調整後會變成這個裝置的專屬燈效",
                        "Follows all devices. Any change here gives it its own effect"),
-    "fx.random_once": ("🎲  隨機一次", "🎲  Randomize"),
+    "fx.random_once": ("隨機一次", "Randomize"),
     "fx.follow_all": ("改回跟隨全部", "Follow all again"),
     "fx.desc": ("{name}：{desc}", "{name}: {desc}"),
+    "effects": ("燈效", "Effect"),
     "cat.basic": ("基本", "Basic"),
     "cat.color": ("色彩", "Color"),
     "cat.motion": ("動態", "Motion"),
@@ -116,7 +112,6 @@ STRINGS = {
     "speed": ("速度", "Speed"),
     "color_speed": ("換色速度", "Color speed"),
     "reverse": ("反向流動", "Reverse direction"),
-    "preview": ("即時預覽", "Live preview"),
 
     # Profiles
     "profiles": ("設定檔", "Profiles"),
@@ -130,8 +125,8 @@ STRINGS = {
     "profiles.delete_ask": ("確定刪除「{name}」？", "Delete “{name}”?"),
     "profiles.overwrite_ask": ("「{name}」已經存在，要覆蓋嗎？", "“{name}” already exists. Replace it?"),
     "autostart": ("開機時自動啟動並套用目前燈效", "Start with Windows and apply the current effect"),
-    "autostart.stale": ("⚠ 開機啟動指向另一個版本，請把開關關掉再打開一次來更新",
-                        "⚠ Startup points to another copy. Turn this off and on again to update it"),
+    "autostart.stale": ("開機啟動指向另一個版本，請把開關關掉再打開一次來更新",
+                        "Startup points to another copy. Turn this off and on again to update it"),
     "autostart.need_admin": ("需要管理員權限才能設定開機啟動。", "Administrator approval is needed to change this setting."),
 
     # Settings window
@@ -145,6 +140,9 @@ STRINGS = {
     "settings.tray_hint": ("關掉這個選項後，按 ✕ 會直接結束 RGB Hub", "When this is off, ✕ quits RGB Hub"),
     "settings.lock": ("鎖定電腦時關燈", "Lights off while the PC is locked"),
     "settings.lock_hint": ("解除鎖定後會恢復原本的燈效", "They come back when you unlock it"),
+    "settings.update": ("有新版本時通知我", "Tell me about new versions"),
+    "settings.update_hint": ("每天向 GitHub 查詢一次版本號碼，不會自動下載或安裝",
+                             "Asks GitHub for the version number once a day. Never downloads or installs anything"),
     "settings.nzxt": ("NZXT 裝置交給 NZXT CAM 控制", "Leave NZXT devices to NZXT CAM"),
     "settings.nzxt_hint": ("如果 NZXT 風扇不亮，請保持開啟。更改後請重新開機", "Keep this on if your NZXT fans go dark. Restart Windows after a change"),
     "settings.about": ("RGB Hub v{version} · 使用 OpenRGB 控制硬體", "RGB Hub v{version} · Hardware control by OpenRGB"),
@@ -154,6 +152,10 @@ STRINGS = {
     "apply": ("套用", "Apply"),
     "cancel": ("取消", "Cancel"),
     "close": ("關閉", "Close"),
+    "update.button": ("下載新版 {version}", "Get version {version}"),
+    "update.title": ("RGB Hub {version} 已推出", "RGB Hub {version} is available"),
+    "update.text": ("點一下開啟下載頁面", "Click to open the download page"),
+    "tray.update": ("下載新版 {version}", "Get version {version}"),
     "tray.show": ("開啟 RGB Hub", "Open RGB Hub"),
     "tray.power": ("開燈／關燈", "Lights on/off"),
     "tray.random": ("隨機燈效", "Random effect"),

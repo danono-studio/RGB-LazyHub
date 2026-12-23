@@ -3,6 +3,7 @@
 The icon lives on its own thread with its own message loop. It never touches Tk:
 every click is reported through on_action(name), which must be thread safe. Its hidden window also
 hears when Windows wakes up or is locked: on_action("resume"), ("lock") and ("unlock").
+Clicking a notification is on_action("update_page").
 """
 import ctypes
 import threading
@@ -21,8 +22,9 @@ WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK = 0x02B1, 7, 8
 WM_DESTROY, WM_CLOSE, WM_NULL, WM_TIMER = 0x0002, 0x0010, 0x0000, 0x0113
 WM_LBUTTONUP, WM_RBUTTONUP = 0x0202, 0x0205
 WM_TRAY = 0x8001
-NIM_ADD, NIM_DELETE = 0, 2
-NIF_MESSAGE, NIF_ICON, NIF_TIP = 1, 2, 4
+NIM_ADD, NIM_MODIFY, NIM_DELETE = 0, 1, 2
+NIF_MESSAGE, NIF_ICON, NIF_TIP, NIF_INFO = 1, 2, 4, 0x10
+NIIF_USER, NIN_BALLOONUSERCLICK = 4, 0x0405  # notification with our icon; it was clicked
 IMAGE_ICON, LR_LOADFROMFILE = 1, 0x10
 SM_CXSMICON, SM_CYSMICON = 49, 50
 TPM_RIGHTBUTTON, TPM_RETURNCMD, TPM_NONOTIFY = 0x2, 0x100, 0x80
@@ -115,12 +117,22 @@ class TrayIcon(threading.Thread):
         if not self.visible:  # right after logon the taskbar may not be ready yet
             user32.SetTimer(self.hwnd, 1, 3000, None)
 
+    def notify(self, title, text):
+        """Shows a Windows notification. Returns False when there is no icon to show it with."""
+        if not self.visible:
+            return False
+        data = NOTIFYICONDATA.from_buffer_copy(self._data)
+        data.uFlags, data.dwInfoFlags, data.szInfoTitle, data.szInfo = NIF_INFO, NIIF_USER, title[:60], text[:250]
+        return bool(shell32.Shell_NotifyIconW(NIM_MODIFY, ctypes.byref(data)))
+
     def _window_proc(self, hwnd, msg, wparam, lparam):
         if msg == WM_TRAY:
             if lparam == WM_LBUTTONUP:
                 self.on_action("show")
             elif lparam == WM_RBUTTONUP:
                 self._popup()
+            elif lparam == NIN_BALLOONUSERCLICK:
+                self.on_action("update_page")
             return 0
         if msg == WM_POWERBROADCAST and wparam == PBT_APMRESUMEAUTOMATIC:
             self.on_action("resume")

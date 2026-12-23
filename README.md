@@ -23,6 +23,7 @@ RGB Hub is a friendly interface on top of [OpenRGB](https://codeberg.org/OpenRGB
 - English, Traditional Chinese and Simplified Chinese
 - Runs in the tray, and can start with Windows without a UAC prompt
 - Can turn the lights off while the PC is locked, and restores them after sleep
+- Tells you when a new version is out, and never installs anything by itself
 - Light on resources: started with Windows, RGB Hub loads its window only when you open it, and OpenRGB runs without one
 
 ## Install
@@ -41,7 +42,7 @@ Requires 64-bit Windows 10 or 11. Windows asks for administrator rights during i
 - **ARGB headers stay dark?** A motherboard cannot tell how many LEDs are connected. Click **LEDs** next to it and enter the number.
 - **NZXT devices** are left to NZXT CAM by default. You can change this in Settings.
 - **A device is missing?** RGB Hub controls what OpenRGB supports, plus the ASUS ROG Azoth X keyboard (by cable or its own receiver, not the ROG Omni receiver). That keyboard shows one color at a time, not per-key effects. Check the [OpenRGB device list](https://openrgb.org/devices.html).
-- **Start with Windows** creates a scheduled task that runs RGB Hub with administrator rights, which avoids a UAC prompt at every logon. For that reason RGB Hub is always installed in `Program Files`, and OpenRGB uses its own settings folder there: plugins in your user folder are not loaded.
+- **Start with Windows** creates a scheduled task that runs RGB Hub with administrator rights, which avoids a UAC prompt at every logon. For that reason the installer protects the folder you choose, so that only administrators can change it, and refuses folders that other programs could replace; a new folder directly on a drive, such as `D:\RGB Hub`, works. OpenRGB uses its own settings folder there: plugins in your user folder are not loaded.
 - **Quitting RGB Hub** leaves the last colors on, and the OpenRGB server keeps running in the background until you restart Windows. That way the next start needs no administrator prompt.
 - **Scenes and profiles** can replace effects you gave to single devices. RGB Hub asks first when you apply a scene.
 - **Photosensitive?** Avoid the Strobe, Police and Lightning effects, which flash. Random effects never pick Strobe or Police.
@@ -49,7 +50,7 @@ Requires 64-bit Windows 10 or 11. Windows asks for administrator rights during i
 
 Lighting is tested on one PC so far: ASUS ROG STRIX B850-F, ASUS ROG Astral RTX 5090, Corsair Vengeance RGB DDR5, Razer Basilisk V3 Pro and Mouse Dock Pro, ASUS ROG Azoth X. Reports about other hardware are welcome.
 
-RGB Hub talks only to OpenRGB on your own computer. It collects nothing and sends nothing to the internet. Settings are stored in `%APPDATA%\RGB Hub`.
+RGB Hub controls the lights through OpenRGB on your own computer and collects nothing. Its only request to the internet asks GitHub for the newest version number, once a day; like any website, GitHub sees your IP address. Turn off **Tell me about new versions** in the settings and it makes none. Settings are stored in `%APPDATA%\RGB Hub`.
 
 ## Build it yourself
 

@@ -3,40 +3,40 @@ import colorsys
 import math
 import random
 
-# Effect key -> (icon, settings it uses). Names and descriptions are in i18n.py.
+# Effect key -> settings it uses. Names and descriptions are in i18n.py.
 EFFECTS = {
-    "static": ("●", {"c1"}),
-    "gradient": ("◐", {"c1", "c2", "dir"}),
-    "breathing": ("◎", {"c1", "speed"}),
-    "breathing2": ("◑", {"c1", "c2", "speed"}),
-    "heartbeat": ("♥", {"c1", "speed"}),
-    "strobe": ("✦", {"c1", "speed"}),
-    "cycle": ("↻", {"speed"}),
-    "rainbow": ("≋", {"speed", "dir"}),
-    "wave": ("∿", {"c1", "c2", "speed", "dir"}),
-    "comet": ("➤", {"c1", "c2", "speed", "dir"}),
-    "chase": ("⋯", {"c1", "c2", "speed", "dir"}),
-    "sparkle": ("✧", {"c1", "c2", "speed"}),
-    "fire": ("♨", {"speed"}),
-    "aurora": ("❋", {"speed", "dir"}),
-    "police": ("◆", {"speed"}),
-    "off": ("○", set()),
-    "candle": ("✶", {"c1", "speed"}),
-    "rainbow_breath": ("◉", {"speed"}),
-    "color_steps": ("▦", {"speed"}),
-    "gradient_flow": ("⇢", {"c1", "c2", "speed", "dir"}),
-    "sunset": ("☀", {"speed", "dir"}),
-    "scanner": ("⇆", {"c1", "c2", "speed"}),
-    "fill": ("▰", {"c1", "c2", "speed", "dir"}),
-    "pulse_wave": ("⊙", {"c1", "c2", "speed"}),
-    "collide": ("⇄", {"c1", "c2", "speed"}),
-    "meteor_shower": ("⁂", {"c1", "c2", "speed", "dir"}),
-    "rain": ("☂", {"c1", "c2", "speed", "dir"}),
-    "twinkle_rainbow": ("✺", {"speed"}),
-    "lava": ("◍", {"speed"}),
-    "ocean": ("≈", {"speed", "dir"}),
-    "forest": ("♣", {"speed", "dir"}),
-    "lightning": ("ϟ", {"speed"}),
+    "static": {"c1"},
+    "gradient": {"c1", "c2", "dir"},
+    "breathing": {"c1", "speed"},
+    "breathing2": {"c1", "c2", "speed"},
+    "heartbeat": {"c1", "speed"},
+    "strobe": {"c1", "speed"},
+    "cycle": {"speed"},
+    "rainbow": {"speed", "dir"},
+    "wave": {"c1", "c2", "speed", "dir"},
+    "comet": {"c1", "c2", "speed", "dir"},
+    "chase": {"c1", "c2", "speed", "dir"},
+    "sparkle": {"c1", "c2", "speed"},
+    "fire": {"speed"},
+    "aurora": {"speed", "dir"},
+    "police": {"speed"},
+    "off": set(),
+    "candle": {"c1", "speed"},
+    "rainbow_breath": {"speed"},
+    "color_steps": {"speed"},
+    "gradient_flow": {"c1", "c2", "speed", "dir"},
+    "sunset": {"speed", "dir"},
+    "scanner": {"c1", "c2", "speed"},
+    "fill": {"c1", "c2", "speed", "dir"},
+    "pulse_wave": {"c1", "c2", "speed"},
+    "collide": {"c1", "c2", "speed"},
+    "meteor_shower": {"c1", "c2", "speed", "dir"},
+    "rain": {"c1", "c2", "speed", "dir"},
+    "twinkle_rainbow": {"speed"},
+    "lava": {"speed"},
+    "ocean": {"speed", "dir"},
+    "forest": {"speed", "dir"},
+    "lightning": {"speed"},
 }
 STILL = {"static", "gradient", "off"}
 
@@ -118,7 +118,7 @@ def is_animated(fx):
     """The effect itself moves, or a color it uses is cycling or random."""
     if fx["effect"] == "off":
         return False
-    uses = EFFECTS[fx["effect"]][1]
+    uses = EFFECTS[fx["effect"]]
     return (fx["effect"] not in STILL
             or ("c1" in uses and fx.get("color1_mode", "fixed") != "fixed")
             or ("c2" in uses and fx.get("color2_mode", "fixed") != "fixed"))
