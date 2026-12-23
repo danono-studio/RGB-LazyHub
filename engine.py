@@ -21,7 +21,7 @@ from asus_keyboard import AsusKeyboard, find_keyboards
 from effects import COLOR_MODES, DEFAULT_FX, EFFECTS, compute_colors, is_animated
 from i18n import LANGUAGES
 
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.3.1"
 FROZEN = getattr(sys, "frozen", False)  # True when packaged by PyInstaller
 APP_DIR = os.path.dirname(sys.executable if FROZEN else os.path.abspath(__file__))
 APPDATA = os.environ.get("APPDATA") or APP_DIR
@@ -138,6 +138,7 @@ def load_config():
         "lock_off": get("lock_off", bool, False),
         "update_check": get("update_check", bool, True),
         "update_seen": get("update_seen", str, "")[:20],  # version the user was already told about
+        "update_checked": max(0, saved["update_checked"]) if type(saved.get("update_checked")) is int else 0,  # time.time()
     }
 
 
@@ -148,7 +149,7 @@ def engine_state(cfg):
 
 def remember_zone_sizes(cfg, devices):
     """Keep LED counts that only OpenRGB knew, so they survive a reset of its settings."""
-    sizes = {f"{d['name']}|{zone}": n for d in devices for zone, n, _ in d["zones"] if n}
+    sizes = {f"{d['key']}|{zone}": n for d in devices for zone, n, _ in d["zones"] if n}
     if not sizes.keys() - cfg["zone_sizes"].keys():
         return False
     cfg["zone_sizes"] = {**sizes, **cfg["zone_sizes"]}
@@ -407,8 +408,13 @@ class Engine(threading.Thread):
                 d.set_custom_mode()
             except Exception:
                 pass
-        for key, n in self._snapshot()["zone_sizes"].items():
-            self._resize(*key.split("|", 1), n)
+        sizes = self._snapshot()["zone_sizes"]
+        for key, d in self.controlled:
+            for zone in [z.name for z in d.zones]:
+                # Up to 1.3.0, devices with the same name shared one count
+                n = sizes.get(f"{key}|{zone}", sizes.get(f"{d.name}|{zone}"))
+                if n is not None:
+                    self._resize(key, zone, n)
         self.sent.clear()
 
     def _announce(self):
@@ -468,9 +474,9 @@ class Engine(threading.Thread):
                 self._prepare_devices()
 
     # --- LED counts ---
-    def _resize(self, dev_name, zone_name, n):
-        for _, d in self.controlled:
-            if d.name != dev_name:
+    def _resize(self, dev_key, zone_name, n):
+        for key, d in self.controlled:
+            if key != dev_key:
                 continue
             for z in d.zones:
                 if z.name == zone_name and len(z.leds) != n:
@@ -478,13 +484,13 @@ class Engine(threading.Thread):
                     d.update()
                     d.set_custom_mode()
 
-    def resize_zones(self, dev_name, sizes):
+    def resize_zones(self, dev_key, sizes):
         try:
             with self.io:
                 if not self.client:
                     return
                 for zone_name, n in sizes.items():
-                    self._resize(dev_name, zone_name, n)
+                    self._resize(dev_key, zone_name, n)
                 self.sent.clear()
                 self._announce()
         except Exception as e:

@@ -26,6 +26,7 @@ from i18n import effect_desc, effect_name, t
 
 WINDOW_SIZE = (1200, 880)
 warnings.filterwarnings("ignore", message=".*CTkImage.*")  # that needs the Pillow library; pictures are made at the right size
+MAX_PROFILE_NAME = 40
 MAX_STATUS_TEXT = 40  # a longer name or error would push the buttons next to it out of the window
 
 
@@ -305,9 +306,12 @@ class App(ctk.CTk):
 
     def _rebuild(self):
         """Draw the whole window again, after a language change."""
+        profile = self.profile_var.get()
         for child in self.winfo_children():
             child.destroy()
         self._build()
+        if profile in self.cfg["profiles"]:
+            self.profile_var.set(profile)
 
     def _build_header(self):
         header = ctk.CTkFrame(self, fg_color="transparent")
@@ -482,7 +486,7 @@ class App(ctk.CTk):
         row.pack(fill="x", padx=20)
         self.profile_var = tk.StringVar()
         self.profile_menu = ctk.CTkOptionMenu(
-            row, variable=self.profile_var, values=[""], width=200, height=32, corner_radius=8, fg_color=C["row"],
+            row, variable=self.profile_var, values=[""], width=260, height=32, dynamic_resizing=False, corner_radius=8, fg_color=C["row"],
             button_color=C["row_hover"], button_hover_color=C["border"], text_color=C["text"],
             dropdown_fg_color=C["card"], dropdown_hover_color=C["row_hover"], dropdown_text_color=C["text"],
             font=self.font(13), dropdown_font=self.font(13))
@@ -702,11 +706,11 @@ class App(ctk.CTk):
                 wrong[0].focus()
                 return
             for zone, n in sizes.items():
-                self.cfg["zone_sizes"][f"{dev['name']}|{zone}"] = n
+                self.cfg["zone_sizes"][f"{dev['key']}|{zone}"] = n
             win.destroy()
             if sizes:
                 self._push()
-                threading.Thread(target=self.engine.resize_zones, args=(dev["name"], sizes), daemon=True).start()
+                threading.Thread(target=self.engine.resize_zones, args=(dev["key"], sizes), daemon=True).start()
 
         win.bind("<Return>", lambda e: apply())
         btns = ctk.CTkFrame(win, fg_color="transparent")
@@ -716,13 +720,12 @@ class App(ctk.CTk):
 
     # --- Editing effects ---
     def _edit(self, from_slider=False, **changes):
-        if self.target is None:
-            fx = self.cfg["global"]
-        else:
-            fx = self.cfg["overrides"].setdefault(self.target, dict(self.cfg["global"]))
-        if all(fx.get(k) == v for k, v in changes.items()) and self.cfg["power"]:
+        if any(self._fx().get(k) != v for k, v in changes.items()):
+            if self.target is not None:  # only a real change gives a device its own effect
+                self.cfg["overrides"].setdefault(self.target, dict(self.cfg["global"]))
+            self._fx().update(changes)
+        elif self.cfg["power"]:
             return
-        fx.update(changes)
         if "effect" in changes:
             self.cfg["power"] = True  # choosing an effect means wanting light
             self._paint_power()
@@ -930,7 +933,7 @@ class App(ctk.CTk):
         name = ctk.CTkInputDialog(text=t("profiles.name"), title=t("profiles.save_title"), fg_color=C["card"],
                                   text_color=C["text"], button_fg_color=C["accent"], button_text_color=C["on_accent"],
                                   button_hover_color=C["accent_hover"], font=self.font(13)).get_input()
-        name = (name or "").strip()
+        name = (name or "").strip()[:MAX_PROFILE_NAME].strip()
         if name and (name not in self.cfg["profiles"] or messagebox.askyesno(
                 t("profiles.save_title"), t("profiles.overwrite_ask", name=name), parent=self)):
             self.cfg["profiles"][name] = copy.deepcopy({k: self.cfg[k] for k in ("global", "overrides")})

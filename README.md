@@ -50,7 +50,7 @@ Requires 64-bit Windows 10 or 11. Windows asks for administrator rights during i
 
 Lighting is tested on one PC so far: ASUS ROG STRIX B850-F, ASUS ROG Astral RTX 5090, Corsair Vengeance RGB DDR5, Razer Basilisk V3 Pro and Mouse Dock Pro, ASUS ROG Azoth X. Reports about other hardware are welcome.
 
-RGB Hub controls the lights through OpenRGB on your own computer and collects nothing. Its only request to the internet asks GitHub for the newest version number, once a day; like any website, GitHub sees your IP address. Turn off **Tell me about new versions** in the settings and it makes none. Settings are stored in `%APPDATA%\RGB Hub`.
+RGB Hub controls the lights through OpenRGB on your own computer and collects nothing. Its only request to the internet asks GitHub for the newest version number, once a day (an hour later again if that fails); like any website, GitHub sees your IP address. Turn off **Tell me about new versions** in the settings and it makes none. Settings are stored in `%APPDATA%\RGB Hub`.
 
 ## Build it yourself
 

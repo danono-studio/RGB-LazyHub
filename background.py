@@ -24,7 +24,10 @@ class Background:
         self.tray = TrayIcon(ICON_PATH, "RGB Hub", self._tray_menu, lambda action: self.events.put((action, None)))
         self.shuffle_next = 0
         self.restart_shuffle()
-        self.update, self.update_next = None, time.monotonic() + updates.FIRST_SEC  # newer version, next check
+        seen, age = self.cfg["update_seen"], time.time() - self.cfg["update_checked"]
+        self.update = seen if self.cfg["update_check"] and updates.is_newer(seen) else None  # newer version
+        wait = updates.EVERY_SEC - age if age >= 0 else 0  # below 0: the clock was set back
+        self.update_next = time.monotonic() + max(updates.FIRST_SEC, wait)  # once a day, also across restarts
         self.latest = {}  # last "status" and "devices" events, for a window that opens later
         self.history = collections.deque(maxlen=40)  # (time, text) of recent events, for the diagnostics
 
@@ -72,7 +75,9 @@ class Background:
         if self.update and self.cfg["update_seen"] != version and self.tray.notify(
                 t("update.title", version=version), t("update.text")):
             self.cfg["update_seen"] = version  # one notification per version; the button in the window stays
-            self._save()
+        if not self.update or self.cfg["update_seen"] == version:  # else ask again after the next start
+            self.cfg["update_checked"] = int(time.time())
+        self._save()
 
     def push(self):
         self.engine.set_state(eng.engine_state(self.cfg))

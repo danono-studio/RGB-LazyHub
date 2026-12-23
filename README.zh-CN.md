@@ -50,7 +50,7 @@ RGB Hub 以 [OpenRGB](https://codeberg.org/OpenRGB/OpenRGB) 控制硬件，安�
 
 灯光目前只在一台电脑上测试过：ASUS ROG STRIX B850-F、ASUS ROG Astral RTX 5090、Corsair Vengeance RGB DDR5、Razer Basilisk V3 Pro 与 Mouse Dock Pro、ASUS ROG Azoth X。欢迎反馈其他硬件的使用情况。
 
-RGB Hub 通过你电脑上的 OpenRGB 控制灯光，不收集任何数据。它唯一的网络连接是每天向 GitHub 查询一次最新版本号；和浏览任何网站一样，GitHub 会看到你的 IP 地址。在设置里关掉“有新版本时通知我”，就完全不会连接。设置存放在 `%APPDATA%\RGB Hub`。
+RGB Hub 通过你电脑上的 OpenRGB 控制灯光，不收集任何数据。它唯一的网络连接是每天向 GitHub 查询一次最新版本号（失败时一小时后再试）；和浏览任何网站一样，GitHub 会看到你的 IP 地址。在设置里关掉“有新版本时通知我”，就完全不会连接。设置存放在 `%APPDATA%\RGB Hub`。
 
 ## 自行构建
 

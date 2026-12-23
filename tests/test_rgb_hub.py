@@ -150,7 +150,7 @@ class Settings(unittest.TestCase):
         good = {"global": fx, "overrides": {"GPU": fx}, "disabled": ["RAM"], "power": False, "zone_sizes": {"A|B": 60},
                 "profiles": {"p": {"global": fx, "overrides": {}}}, "shuffle": {"enabled": True, "interval": 300},
                 "language": "en", "theme": "light", "close_to_tray": False, "ignore_nzxt": False, "lock_off": True,
-                "update_check": False, "update_seen": "1.4.0"}
+                "update_check": False, "update_seen": "1.4.0", "update_checked": 1700000000}
         self.assertEqual(self.load(good)[0], good)
 
 
@@ -243,6 +243,24 @@ class BackgroundTest(unittest.TestCase):
         self.bg.check_update_if_due()
         self.assertTrue(asked.wait(2))
         self.assertGreater(self.bg.update_next, time.monotonic() + 3600)
+
+    def test_asks_once_a_day_across_restarts(self):
+        def wait_after_restart():
+            return background.Background(lambda state, events: self.engine).update_next - time.monotonic()
+
+        self.assertLess(wait_after_restart(), 60)
+        self.run_with(("update", None), "quit")  # a failed attempt does not count
+        self.assertLess(wait_after_restart(), 60)
+        self.run_with(("update", "1.0.0"), "quit")
+        self.assertGreater(wait_after_restart(), 23 * 3600)
+        self.bg.cfg["update_checked"] += 10 ** 7  # the clock was set back since
+        self.bg._save()
+        self.assertLess(wait_after_restart(), 60)
+
+    def test_remembers_a_new_version_after_a_restart(self):
+        self.bg.tray.notify = lambda title, text: True
+        self.run_with(("update", "99.0.0"), "quit")
+        self.assertEqual(background.Background(lambda state, events: self.engine).update, "99.0.0")
 
     def test_only_real_version_numbers_count(self):
         self.assertEqual(updates.parse("v1.10.2"), (1, 10, 2))
@@ -411,6 +429,42 @@ class StartWithWindowsTest(unittest.TestCase):
             engine.subprocess.run = run
 
 
+class LedCountTest(unittest.TestCase):
+    """Two devices with the same name."""
+
+    class Device:
+        name, type = "Hub", types.SimpleNamespace(name="LEDSTRIP")
+
+        def __init__(self):
+            self.zones = [types.SimpleNamespace(name="Header", leds=[0] * 10)]
+            self.zones[0].resize = lambda n: setattr(self.zones[0], "leds", [0] * n)
+
+        def update(self):
+            pass
+
+        set_custom_mode = update
+
+    def counts(self, sizes, resize=None):
+        state = {"global": dict(DEFAULT_FX), "overrides": {}, "disabled": [], "power": True, "zone_sizes": sizes,
+                 "ignore_nzxt": True}
+        eng = engine.Engine(state, queue.Queue())
+        devices = [self.Device(), self.Device()]
+        eng.client = types.SimpleNamespace(devices=devices)
+        eng._find_keyboards = lambda: False
+        eng._announce = lambda: None
+        eng._prepare_devices()
+        if resize:
+            eng.resize_zones(*resize)
+        return [len(d.zones[0].leds) for d in devices]
+
+    def test_each_keeps_its_own_count(self):
+        self.assertEqual(self.counts({}, ("Hub #2", {"Header": 30})), [10, 30])
+        self.assertEqual(self.counts({"Hub #1|Header": 20, "Hub #2|Header": 30}), [20, 30])
+
+    def test_counts_saved_by_older_versions_still_work(self):
+        self.assertEqual(self.counts({"Hub|Header": 60}), [60, 60])
+
+
 class LightsTest(unittest.TestCase):
     def test_every_effect_has_a_sample(self):
         for effect in EFFECTS:
@@ -472,6 +526,23 @@ class WindowTest(unittest.TestCase):
         self.app._bring_to_front()
         self.assertEqual(self.app.state(), "zoomed")
         self.app.state("normal")
+
+    def test_choosing_the_same_effect_keeps_following(self):
+        self.app._select_target("Board")
+        self.app._edit(effect=self.app.cfg["global"]["effect"])
+        self.assertNotIn("Board", self.app.cfg["overrides"])
+        self.app._select_target(None)
+
+    def test_long_profile_name_keeps_the_buttons(self):
+        self.app.cfg["profiles"] = {name: {"global": dict(DEFAULT_FX), "overrides": {}} for name in ("A", "\u71c8" * 300)}
+        self.app._refresh_profiles("\u71c8" * 300)
+        self.wait(0.2)
+        buttons = [b for b in self.app.profile_menu.master.winfo_children() if isinstance(b, self.window.ctk.CTkButton)]
+        self.assertEqual([b.winfo_ismapped() for b in buttons], [True] * 3)
+        self.app._rebuild()  # as after a language change
+        self.assertEqual(self.app.profile_var.get(), "\u71c8" * 300)
+        self.app.cfg["profiles"] = {}
+        self.app._refresh_profiles()
 
     def test_own_effect_does_not_move_the_layout(self):
         self.wait()
