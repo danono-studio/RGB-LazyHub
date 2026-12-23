@@ -1,7 +1,8 @@
 """A small Windows notification-area (tray) icon, using only ctypes.
 
 The icon lives on its own thread with its own message loop. It never touches Tk:
-every click is reported through on_action(name), which must be thread safe.
+every click is reported through on_action(name), which must be thread safe. Its hidden window also
+hears when Windows wakes up or is locked: on_action("resume"), ("lock") and ("unlock").
 """
 import ctypes
 import threading
@@ -10,10 +11,13 @@ from ctypes import wintypes as w
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 shell32 = ctypes.WinDLL("shell32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+wtsapi32 = ctypes.WinDLL("wtsapi32")
 
 LRESULT = ctypes.c_ssize_t
 WNDPROC = ctypes.WINFUNCTYPE(LRESULT, w.HWND, w.UINT, w.WPARAM, w.LPARAM)
 
+WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC = 0x0218, 0x12
+WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK = 0x02B1, 7, 8
 WM_DESTROY, WM_CLOSE, WM_NULL, WM_TIMER = 0x0002, 0x0010, 0x0000, 0x0113
 WM_LBUTTONUP, WM_RBUTTONUP = 0x0202, 0x0205
 WM_TRAY = 0x8001
@@ -69,6 +73,7 @@ _declare(user32.TrackPopupMenu, ctypes.c_int, w.HMENU, w.UINT, ctypes.c_int, cty
 _declare(user32.DestroyMenu, w.BOOL, w.HMENU)
 _declare(user32.SetForegroundWindow, w.BOOL, w.HWND)
 _declare(user32.GetCursorPos, w.BOOL, ctypes.POINTER(w.POINT))
+_declare(wtsapi32.WTSRegisterSessionNotification, w.BOOL, w.HWND, w.DWORD)
 _declare(shell32.Shell_NotifyIconW, w.BOOL, w.DWORD, ctypes.POINTER(NOTIFYICONDATA))
 
 
@@ -94,6 +99,7 @@ class TrayIcon(threading.Thread):
         # RGB Hub may run elevated; Explorer does not, so its messages must be let through
         for msg in (self._taskbar_created, WM_TRAY):
             user32.ChangeWindowMessageFilterEx(self.hwnd, msg, MSGFLT_ALLOW, None)
+        wtsapi32.WTSRegisterSessionNotification(self.hwnd, 0)  # 0: only this session
         icon = user32.LoadImageW(None, self.icon_path, IMAGE_ICON, user32.GetSystemMetrics(SM_CXSMICON),
                                  user32.GetSystemMetrics(SM_CYSMICON), LR_LOADFROMFILE)
         self._data = NOTIFYICONDATA(cbSize=ctypes.sizeof(NOTIFYICONDATA), hWnd=self.hwnd, uID=1,
@@ -116,6 +122,10 @@ class TrayIcon(threading.Thread):
             elif lparam == WM_RBUTTONUP:
                 self._popup()
             return 0
+        if msg == WM_POWERBROADCAST and wparam == PBT_APMRESUMEAUTOMATIC:
+            self.on_action("resume")
+        if msg == WM_WTSSESSION_CHANGE and wparam in (WTS_SESSION_LOCK, WTS_SESSION_UNLOCK):
+            self.on_action("lock" if wparam == WTS_SESSION_LOCK else "unlock")
         if msg == WM_TIMER:
             user32.KillTimer(hwnd, 1)
             if not self.visible:

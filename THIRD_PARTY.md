@@ -1,6 +1,7 @@
 # Third-party software
 
-RGB Hub itself is licensed under the GNU GPL v3 (see LICENSE). The installer also contains:
+RGB Hub itself is licensed under the GNU GPL v3 (see LICENSE). The license texts of the software below are in the
+`licenses` folder of the installed program. The installer also contains:
 
 | Component | Used for | License | Source |
 | --- | --- | --- | --- |
@@ -9,7 +10,10 @@ RGB Hub itself is licensed under the GNU GPL v3 (see LICENSE). The installer als
 | openrgb-python 0.3.8 | OpenRGB SDK client | GPL-3.0 | https://github.com/jath03/openrgb-python |
 | G-Helper (protocol details only) | ROG Azoth X keyboard lighting | GPL-3.0 | https://github.com/seerge/g-helper |
 | CustomTkinter 5.2.2 | Interface | MIT | https://github.com/TomSchimansky/CustomTkinter |
-| Python 3.13 and Tcl/Tk | Runtime | PSF License, Tcl/Tk License | https://www.python.org |
+| darkdetect 0.8.0 | Follows the light or dark mode of Windows | BSD-3-Clause | https://github.com/albertosottile/darkdetect |
+| packaging | Used by CustomTkinter | Apache-2.0 or BSD-2-Clause | https://github.com/pypa/packaging |
+| PyInstaller | Starts the packaged program | GPL-2.0-or-later with an exception for bundled programs | https://pyinstaller.org |
+| Python 3.13 and Tcl/Tk | Runtime, with OpenSSL, libffi and zlib | PSF License, Tcl/Tk License | https://www.python.org |
 
 RGB Hub is an independent project. It is not affiliated with OpenRGB or with any hardware manufacturer;
 product names belong to their owners.

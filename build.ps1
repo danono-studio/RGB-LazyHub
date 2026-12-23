@@ -14,7 +14,7 @@ if (-not $Iscc) {
 }
 if (-not $Iscc) { throw 'Inno Setup 6 was not found. Pass its ISCC.exe with -Iscc' }
 
-$version = [regex]::Match((Get-Content "$PSScriptRoot\rgb_hub.pyw" -Raw -Encoding UTF8), 'APP_VERSION = "([\d.]+)"').Groups[1].Value
+$version = [regex]::Match((Get-Content "$PSScriptRoot\engine.py" -Raw -Encoding UTF8), 'APP_VERSION = "([\d.]+)"').Groups[1].Value
 # A short path: PyInstaller output in a deep folder can exceed the Windows path limit
 $out = Join-Path $env:TEMP 'rgbhub-build'
 
@@ -23,10 +23,13 @@ try {
     & $Python -m unittest discover tests
     if ($LASTEXITCODE) { throw 'Tests failed' }
     & $Python -m PyInstaller --noconfirm --clean --log-level WARN --windowed --name 'RGB Hub' --icon "$PSScriptRoot\rgbhub.ico" `
-        --collect-data customtkinter --exclude-module numpy `
+        --collect-data customtkinter --exclude-module numpy --exclude-module PIL `
         --distpath "$out\dist" --workpath "$out\work" --specpath $out "$PSScriptRoot\rgb_hub.pyw"
     if ($LASTEXITCODE) { throw 'PyInstaller failed' }
-    & $Iscc /Q "/DAppVersion=$version" "/DDistDir=$out\dist\RGB Hub" "/DOpenRGBDir=$OpenRGBDir" installer\RGBHub.iss
+    # The license texts of the Python packages; those of the other programs are in licenses\
+    & $Python installer\collect_licenses.py "$out\licenses"
+    if ($LASTEXITCODE) { throw 'Collecting the licenses failed' }
+    & $Iscc /Q "/DAppVersion=$version" "/DDistDir=$out\dist\RGB Hub" "/DOpenRGBDir=$OpenRGBDir" "/DLicenseDir=$out\licenses" installer\RGBHub.iss
     if ($LASTEXITCODE) { throw 'Inno Setup failed' }
 } finally {
     Pop-Location

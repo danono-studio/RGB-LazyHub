@@ -1,11 +1,12 @@
-"""Interface text in Traditional Chinese and English.
+"""Interface text in Traditional Chinese, Simplified Chinese and English.
 
-Every entry is key -> (zh, en). Use t("key", name=value) to look one up.
+Every entry is key -> (zh, en). Simplified Chinese ("cn") is made from zh, see simplify(). Use t("key", name=value) to look one up.
 """
 import ctypes
+import functools
 
-LANGUAGES = {"zh": "繁體中文", "en": "English"}
-FONTS = {"zh": "Microsoft JhengHei UI", "en": "Segoe UI"}
+LANGUAGES = {"zh": "繁體中文", "cn": "简体中文", "en": "English"}
+FONTS = {"zh": "Microsoft JhengHei UI", "cn": "Microsoft YaHei UI", "en": "Segoe UI"}
 
 STRINGS = {
     # Header
@@ -39,6 +40,8 @@ STRINGS = {
     "st.nzxt": ("已更新 NZXT 設定，重新掃描中…", "NZXT setting updated, rescanning…"),
     "err.no_openrgb": ("找不到 OpenRGB.exe", "OpenRGB.exe was not found"),
     "err.no_reply": ("OpenRGB 伺服器沒有回應", "The OpenRGB server did not respond"),
+    "err.keeps_stopping": ("OpenRGB 一直停止，按「重新掃描」再試一次", "OpenRGB keeps stopping. Click Rescan to try again"),
+    "st.diagnostics": ("已複製診斷資訊，可以貼到問題回報", "Diagnostics copied, ready to paste into a report"),
     "err.not_connected": ("尚未連線到 OpenRGB", "Not connected to OpenRGB yet"),
 
     # Scenes and shuffle
@@ -48,6 +51,9 @@ STRINGS = {
     "scene.relax": ("放鬆", "Relax"),
     "scene.night": ("夜間", "Night"),
     "scene.party": ("派對", "Party"),
+    "scene.own_title": ("套用情境", "Apply scene"),
+    "scene.own_ask": ("有 {count} 個裝置使用專屬燈效，要一起換成這個情境嗎？\n\n是：全部裝置都換\n否：保留專屬燈效",
+                      "{count} device(s) have their own effect. Replace those too?\n\nYes: change every device\nNo: keep their own effects"),
     "shuffle": ("🎲  自動隨機輪播", "🎲  Auto shuffle"),
     "shuffle.off": ("關閉", "Off"),
     "shuffle.paused": ("燈光關閉中，已暫停", "Paused, lights are off"),
@@ -122,6 +128,7 @@ STRINGS = {
     "profiles.save_title": ("另存設定檔", "Save profile"),
     "profiles.delete_title": ("刪除設定檔", "Delete profile"),
     "profiles.delete_ask": ("確定刪除「{name}」？", "Delete “{name}”?"),
+    "profiles.overwrite_ask": ("「{name}」已經存在，要覆蓋嗎？", "“{name}” already exists. Replace it?"),
     "autostart": ("開機時自動啟動並套用目前燈效", "Start with Windows and apply the current effect"),
     "autostart.stale": ("⚠ 開機啟動指向另一個版本，請把開關關掉再打開一次來更新",
                         "⚠ Startup points to another copy. Turn this off and on again to update it"),
@@ -136,9 +143,12 @@ STRINGS = {
     "theme.dark": ("暗色", "Dark"),
     "settings.tray": ("關閉視窗後繼續在系統匣執行", "Keep running in the tray when the window is closed"),
     "settings.tray_hint": ("關掉這個選項後，按 ✕ 會直接結束 RGB Hub", "When this is off, ✕ quits RGB Hub"),
+    "settings.lock": ("鎖定電腦時關燈", "Lights off while the PC is locked"),
+    "settings.lock_hint": ("解除鎖定後會恢復原本的燈效", "They come back when you unlock it"),
     "settings.nzxt": ("NZXT 裝置交給 NZXT CAM 控制", "Leave NZXT devices to NZXT CAM"),
     "settings.nzxt_hint": ("如果 NZXT 風扇不亮，請保持開啟。更改後請重新開機", "Keep this on if your NZXT fans go dark. Restart Windows after a change"),
     "settings.about": ("RGB Hub v{version} · 使用 OpenRGB 控制硬體", "RGB Hub v{version} · Hardware control by OpenRGB"),
+    "diagnostics": ("複製診斷資訊", "Copy diagnostics"),
 
     # Buttons and tray menu
     "apply": ("套用", "Apply"),
@@ -157,7 +167,7 @@ EFFECT_TEXT = {
     "breathing": (("呼吸", "主色緩慢亮起、再慢慢暗下"), ("Breathing", "the main color slowly fades in and out")),
     "breathing2": (("雙色呼吸", "主色與副色輪流呼吸"), ("Dual Breath", "both colors take turns breathing")),
     "heartbeat": (("心跳", "像心跳一樣，連續兩下脈動"), ("Heartbeat", "a double pulse, like a heartbeat")),
-    "strobe": (("閃爍", "主色快速閃動"), ("Strobe", "the main color flashes quickly")),
+    "strobe": (("閃爍", "主色快速閃動（光敏感者請避免）"), ("Strobe", "fast flashes, avoid if you are photosensitive")),
     "cycle": (("色彩循環", "所有燈一起依序變換顏色"), ("Color Cycle", "all LEDs move through the colors together")),
     "rainbow": (("彩虹波浪", "彩虹沿著燈條流動"), ("Rainbow", "a rainbow flows along the strip")),
     "wave": (("雙色波浪", "主色與副色交替流動"), ("Dual Wave", "waves of both colors flow along the strip")),
@@ -166,7 +176,7 @@ EFFECT_TEXT = {
     "sparkle": (("星光", "主色星點在副色底上隨機閃爍"), ("Sparkle", "random sparks over the second color")),
     "fire": (("火焰", "紅橙色火焰不規則跳動"), ("Fire", "flickering red and orange flames")),
     "aurora": (("極光", "綠、青、紫色像極光般緩慢飄動"), ("Aurora", "green, cyan and purple drift like northern lights")),
-    "police": (("警示燈", "左紅右藍交替閃爍"), ("Police", "red on the left and blue on the right, alternating")),
+    "police": (("警示燈", "左紅右藍交替閃爍（光敏感者請避免）"), ("Police", "red and blue flashes, avoid if you are photosensitive")),
     "off": (("關燈", "關掉這個目標的燈"), ("Off", "turns off the LEDs of this target")),
     "candle": (("燭光", "主色像燭火一樣微微搖曳"), ("Candle", "the main color flickers gently like a candle")),
     "rainbow_breath": (("彩虹呼吸", "每呼吸一次就換一個顏色"), ("Hue Breath", "a new color with every breath")),
@@ -186,34 +196,64 @@ EFFECT_TEXT = {
     "lightning": (("閃電", "暗夜中不時劈下白色閃電"), ("Lightning", "white strikes in a dark night sky")),
 }
 
-_index = 1
+# Words that differ in mainland China, longest first. Everything else only needs other characters.
+CN_WORDS = (("設定檔", "配置文件"), ("滑鼠墊", "鼠标垫"), ("主機板", "主板"), ("顯示卡", "显卡"), ("記憶體", "内存"),
+            ("伺服器", "服务器"), ("系統匣", "系统托盘"), ("資料夾", "文件夹"), ("重新開機", "重启电脑"),
+            ("解除安裝", "卸载"), ("安裝精靈", "安装向导"), ("安裝程式", "安装程序"), ("滑鼠", "鼠标"), ("裝置", "设备"),
+            ("設定", "设置"), ("視窗", "窗口"), ("儲存", "保存"), ("程式", "程序"), ("連線", "连接"), ("套用", "应用"),
+            ("軟體", "软件"), ("硬體", "硬件"), ("偵測", "检测"), ("執行", "运行"), ("載入", "加载"), ("資訊", "信息"),
+            ("透過", "通过"), ("開啟", "打开"), ("全機", "整机"), ("接頭", "接口"), ("磁碟", "磁盘"), ("清單", "列表"),
+            ("捷徑", "快捷方式"), ("解除鎖定", "解锁"), ("情境", "场景"), ("即時", "实时"), ("漸層", "渐变"),
+            ("問題回報", "问题反馈"), ("尚無", "暂无"), ("後", "后"), ("「", "“"), ("」", "”"))
+LCMAP_SIMPLIFIED_CHINESE = 0x02000000
+
+_language = "en"
+
+
+@functools.lru_cache(maxsize=None)
+def simplify(text):
+    """Traditional to Simplified Chinese: the words above, then Windows' own character table."""
+    for word, cn in CN_WORDS:
+        text = text.replace(word, cn)
+    size = len(text.encode("utf-16-le")) // 2  # an emoji counts as two; the length never changes
+    out = ctypes.create_unicode_buffer(size + 1)
+    ctypes.windll.kernel32.LCMapStringEx("zh-CN", LCMAP_SIMPLIFIED_CHINESE, text, size, out, size, None, None, 0)
+    return out.value or text
 
 
 def system_language():
-    """zh when Windows itself is shown in Chinese, otherwise en."""
+    """The language of Windows itself: zh or cn for Chinese, otherwise en."""
     try:
-        return "zh" if ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF == 0x04 else "en"
+        lang = ctypes.windll.kernel32.GetUserDefaultUILanguage()
     except (AttributeError, OSError):
         return "en"
+    if lang & 0x3FF != 0x04:
+        return "en"
+    return "cn" if lang in (0x0804, 0x1004) else "zh"  # China, Singapore
 
 
 def set_language(lang):
-    global _index
-    _index = 0 if lang == "zh" else 1
+    global _language
+    _language = lang if lang in LANGUAGES else "en"
 
 
 def ui_font():
-    return FONTS["zh" if _index == 0 else "en"]
+    return FONTS[_language]
+
+
+def _pick(pair):
+    zh, en = pair
+    return en if _language == "en" else zh if _language == "zh" else simplify(zh)
 
 
 def t(key, **values):
-    text = STRINGS[key][_index]
+    text = _pick(STRINGS[key])
     return text.format(**values) if values else text
 
 
 def effect_name(key):
-    return EFFECT_TEXT[key][_index][0]
+    return _pick([texts[0] for texts in EFFECT_TEXT[key]])
 
 
 def effect_desc(key):
-    return EFFECT_TEXT[key][_index][1]
+    return _pick([texts[1] for texts in EFFECT_TEXT[key]])

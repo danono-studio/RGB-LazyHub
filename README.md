@@ -1,6 +1,6 @@
 # RGB Hub
 
-**English** | [繁體中文](README.zh-TW.md)
+**English** | [繁體中文](README.zh-TW.md) | [简体中文](README.zh-CN.md)
 
 One clean window for all the RGB lighting in your Windows PC: motherboard, graphics card, memory, mouse and more.
 RGB Hub is a friendly interface on top of [OpenRGB](https://codeberg.org/OpenRGB/OpenRGB), which is included.
@@ -20,16 +20,20 @@ RGB Hub is a friendly interface on top of [OpenRGB](https://codeberg.org/OpenRGB
 - Main and second color can each stay fixed, cycle, or change at random
 - Quick scenes, random effects, auto shuffle and saved profiles
 - Light and dark appearance, or the same as Windows
-- English and Traditional Chinese
+- English, Traditional Chinese and Simplified Chinese
 - Runs in the tray, and can start with Windows without a UAC prompt
+- Can turn the lights off while the PC is locked, and restores them after sleep
+- Light on resources: started with Windows, RGB Hub loads its window only when you open it, and OpenRGB runs without one
 
 ## Install
 
 1. Download `RGB_Hub_Setup_x.y.z.exe` from the [Releases page](https://github.com/henrydino0405/RGB-LazyHub/releases/latest) and run it.
 2. The installer is not code-signed, so Windows SmartScreen may warn you. Choose **More info → Run anyway** if you trust it.
-3. For **memory (RAM) lighting**, also install the [PawnIO](https://github.com/namazso/PawnIO.Setup/releases) driver. Other devices work without it.
+3. For **memory (RAM) lighting**, also install the [PawnIO](https://github.com/namazso/PawnIO.Setup/releases) driver. Some older motherboards need it too, for example ASRock and Gigabyte models whose lighting is on the SMBus. USB devices and most graphics cards work without it.
 
 Requires 64-bit Windows 10 or 11. Windows asks for administrator rights during installation and when OpenRGB starts, because memory lighting needs them.
+
+**Upgrading?** Run the new installer over the old version. Your settings are kept.
 
 ## Good to know
 
@@ -38,8 +42,12 @@ Requires 64-bit Windows 10 or 11. Windows asks for administrator rights during i
 - **NZXT devices** are left to NZXT CAM by default. You can change this in Settings.
 - **A device is missing?** RGB Hub controls what OpenRGB supports, plus the ASUS ROG Azoth X keyboard (by cable or its own receiver, not the ROG Omni receiver). That keyboard shows one color at a time, not per-key effects. Check the [OpenRGB device list](https://openrgb.org/devices.html).
 - **Start with Windows** creates a scheduled task that runs RGB Hub with administrator rights, which avoids a UAC prompt at every logon. For that reason RGB Hub is always installed in `Program Files`, and OpenRGB uses its own settings folder there: plugins in your user folder are not loaded.
+- **Quitting RGB Hub** leaves the last colors on, and the OpenRGB server keeps running in the background until you restart Windows. That way the next start needs no administrator prompt.
+- **Scenes and profiles** can replace effects you gave to single devices. RGB Hub asks first when you apply a scene.
+- **Photosensitive?** Avoid the Strobe, Police and Lightning effects, which flash. Random effects never pick Strobe or Police.
+- **Reporting a problem:** open Settings, click **Copy diagnostics** and paste the text into a [new issue](https://github.com/henrydino0405/RGB-LazyHub/issues/new). It lists your lighting devices and recent events. Nothing is sent by itself.
 
-Tested on one PC so far: ASUS ROG STRIX B850-F, ASUS ROG Astral RTX 5090, Corsair Vengeance RGB DDR5, Razer Basilisk V3 Pro and Mouse Dock Pro, ASUS ROG Azoth X. Reports about other hardware are welcome.
+Lighting is tested on one PC so far: ASUS ROG STRIX B850-F, ASUS ROG Astral RTX 5090, Corsair Vengeance RGB DDR5, Razer Basilisk V3 Pro and Mouse Dock Pro, ASUS ROG Azoth X. Reports about other hardware are welcome.
 
 RGB Hub talks only to OpenRGB on your own computer. It collects nothing and sends nothing to the internet. Settings are stored in `%APPDATA%\RGB Hub`.
 
@@ -53,15 +61,17 @@ py rgb_hub.pyw      # run from source
 .\build.ps1         # test and build the installer into dist\
 ```
 
-GitHub Actions does the same for every change ([build.yml](.github/workflows/build.yml)). To release a version, change `APP_VERSION` in `rgb_hub.pyw` and push a matching tag such as `v1.2.0`: a draft release with the installer is prepared, ready to be published by hand.
+GitHub Actions does the same for every change ([build.yml](.github/workflows/build.yml)). To release a version, change `APP_VERSION` in `engine.py` and push a matching tag such as `v1.2.0`: a draft release with the installer is prepared, ready to be published by hand.
 
 | File | Contents |
 | --- | --- |
-| `rgb_hub.pyw` | The window |
+| `rgb_hub.pyw` | Start here: single instance, tray mode, opens the window |
+| `background.py` | What runs without a window: settings, tray, shuffle |
+| `window.py` | The window |
 | `effects.py` | The 32 effects |
 | `engine.py` | OpenRGB connection, settings, start with Windows |
 | `asus_keyboard.py` | ROG Azoth X keyboard, which OpenRGB 1.1 does not support |
-| `i18n.py` | All text in both languages |
+| `i18n.py` | All text |
 | `tray.py` | Tray icon |
 
 ## License

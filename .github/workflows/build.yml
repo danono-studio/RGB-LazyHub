@@ -30,7 +30,7 @@ jobs:
       - name: Check that the tag matches APP_VERSION
         if: github.ref_type == 'tag'
         run: |
-          $version = [regex]::Match((Get-Content rgb_hub.pyw -Raw), 'APP_VERSION = "([\d.]+)"').Groups[1].Value
+          $version = [regex]::Match((Get-Content engine.py -Raw), 'APP_VERSION = "([\d.]+)"').Groups[1].Value
           if ($env:GITHUB_REF_NAME -cne "v$version") { throw "Tag $env:GITHUB_REF_NAME does not match version $version" }
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -65,7 +65,7 @@ jobs:
           $silent = '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
           $setup = Start-Process (Get-Item dist\*.exe).FullName -Wait -PassThru -ArgumentList $silent
           if ($setup.ExitCode) { throw "Setup failed: $($setup.ExitCode)" }
-          foreach ($file in 'RGB Hub.exe', 'openrgb\OpenRGB.exe', 'LICENSE.txt', 'THIRD_PARTY.md') {
+          foreach ($file in 'RGB Hub.exe', 'openrgb\OpenRGB.exe', 'LICENSE.txt', 'THIRD_PARTY.md', 'licenses\Python.txt', 'licenses\OpenRGB-GPL-2.0.txt') {
               if (-not (Test-Path "$app\$file")) { throw "$file was not installed" }
           }
           # A program that fails to start shows an error window with another title

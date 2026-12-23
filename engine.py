@@ -18,7 +18,9 @@ from openrgb.utils import RGBColor
 
 from asus_keyboard import AsusKeyboard, find_keyboards
 from effects import COLOR_MODES, DEFAULT_FX, EFFECTS, compute_colors, is_animated
+from i18n import LANGUAGES
 
+APP_VERSION = "1.2.0"
 FROZEN = getattr(sys, "frozen", False)  # True when packaged by PyInstaller
 APP_DIR = os.path.dirname(sys.executable if FROZEN else os.path.abspath(__file__))
 APPDATA = os.environ.get("APPDATA") or APP_DIR
@@ -43,6 +45,9 @@ NZXT_DETECTORS = [NZXT + " " + name for name in (
     "Kraken M2", "Kraken X2", "Kraken X3 Series", "Kraken X3 Series RGB", "Lift", "RGB & Fan Controller",
     "RGB & Fan Controller 2024", "RGB Controller", "Smart Device V1", "Smart Device V2")]
 KEYBOARD_RETRY_SEC = 30
+# If OpenRGB keeps stopping, do not show the administrator prompt again for every attempt
+PROMPT_AGAIN_SEC = 600
+RESUME_REAPPLY_SEC = (3, 15)  # after sleep, some devices need a moment before they listen
 MAX_ZONE_LEDS = 2000
 SHUFFLE_INTERVALS = (30, 60, 300, 600)
 THEMES = ("system", "light", "dark")
@@ -53,6 +58,19 @@ def system_program(*parts):
     buffer = ctypes.create_unicode_buffer(260)
     ctypes.windll.kernel32.GetSystemDirectoryW(buffer, len(buffer))
     return os.path.join(buffer.value, *parts)
+
+
+def clean_environment():
+    """Drop variables that make Tcl or Qt load code from a folder of the user's choice. RGB Hub and
+    OpenRGB can run as administrator, and any program can change the user's variables."""
+    ours = {"TCL_LIBRARY", "TK_LIBRARY"} if FROZEN else set()  # set by PyInstaller before this runs
+    for name in list(os.environ):
+        if name.upper().startswith(("TCL", "TK_", "QT_", "QML")) and name.upper() not in ours:
+            del os.environ[name]
+
+
+def is_admin():
+    return bool(ctypes.windll.shell32.IsUserAnAdmin())
 
 
 # ---------- Settings file ----------
@@ -112,11 +130,26 @@ def load_config():
                      for name, p in get("profiles", dict, {}).items() if isinstance(p, dict)},
         "shuffle": {"enabled": get("shuffle", dict, {}).get("enabled") is True,
                     "interval": interval if interval in SHUFFLE_INTERVALS else 60},
-        "language": saved.get("language") if saved.get("language") in ("zh", "en") else None,  # None = same as Windows
+        "language": saved.get("language") if saved.get("language") in tuple(LANGUAGES) else None,  # None = same as Windows
         "theme": saved.get("theme") if saved.get("theme") in THEMES else "system",
         "close_to_tray": get("close_to_tray", bool, True),
         "ignore_nzxt": get("ignore_nzxt", bool, True),
+        "lock_off": get("lock_off", bool, False),
     }
+
+
+def engine_state(cfg):
+    """The part of the settings that the engine needs."""
+    return {k: cfg[k] for k in ("global", "overrides", "disabled", "power", "zone_sizes", "ignore_nzxt")}
+
+
+def remember_zone_sizes(cfg, devices):
+    """Keep LED counts that only OpenRGB knew, so they survive a reset of its settings."""
+    sizes = {f"{d['name']}|{zone}": n for d in devices for zone, n, _ in d["zones"] if n}
+    if not sizes.keys() - cfg["zone_sizes"].keys():
+        return False
+    cfg["zone_sizes"] = {**sizes, **cfg["zone_sizes"]}
+    return True
 
 
 def save_config(cfg):
@@ -223,14 +256,17 @@ def start_openrgb(detect_nzxt, elevated):
     """Start the server. An elevated one comes from RGB Hub itself, started again with START_OPENRGB:
     that way one UAC prompt covers both the protected settings and OpenRGB."""
     exe = find_openrgb_exe()
-    args = [exe, "--server", "--startminimized", "--noautoconnect", "--server-host", HOST]
+    # Without --gui or --startminimized OpenRGB creates no window, which saves about 140 MB of memory
+    args = [exe, "--server", "--noautoconnect", "--server-host", HOST]
     config_dir = OPENRGB_USER_DIR
     if elevated and FROZEN:
         config_dir = OPENRGB_PROTECTED_DIR
         os.makedirs(config_dir, exist_ok=True)
         args += ["--config", config_dir]
     set_nzxt_detection(config_dir, detect_nzxt)
-    subprocess.Popen(args, cwd=os.path.dirname(exe), creationflags=subprocess.CREATE_NO_WINDOW)
+    system = system_program()
+    env = {**os.environ, "PATH": os.pathsep.join((system, os.path.dirname(system)))}  # no DLLs from other folders
+    subprocess.Popen(args, cwd=os.path.dirname(exe), env=env, creationflags=subprocess.CREATE_NO_WINDOW)
 
 
 def device_keys(devices):
@@ -264,6 +300,9 @@ class Engine(threading.Thread):
         self.known_list = None  # client.devices as it was when the devices were prepared
         self.last_check = 0
         self.admin_denied = False
+        self.prompted = None  # when the administrator prompt was last shown
+        self.dark = False  # lights off for now (the PC is locked), whatever the settings say
+        self.reapply_at = []  # times to select the direct mode again, after sleep
         self.running = True
 
     def status(self, level, key, **values):
@@ -296,6 +335,10 @@ class Engine(threading.Thread):
         # RAM lighting (SMBus) needs administrator rights. If the prompt is declined, carry on
         # without them and do not ask again until RGB Hub is restarted.
         if not self.admin_denied:
+            if not is_admin():
+                if self.prompted is not None and time.monotonic() - self.prompted < PROMPT_AGAIN_SEC:
+                    raise EngineError("err.keeps_stopping")
+                self.prompted = time.monotonic()
             exe, args = launch_command(START_OPENRGB + (f" {DETECT_NZXT}" if detect_nzxt else ""))
             self.admin_denied = ctypes.windll.shell32.ShellExecuteW(None, "runas", exe, args, APP_DIR, 0) <= 32
         if self.admin_denied:
@@ -392,6 +435,7 @@ class Engine(threading.Thread):
         try:
             with self.io:
                 if not self.client:
+                    self.prompted = None  # asked for by the user, so the prompt may be shown again
                     raise EngineError("err.not_connected")
                 self.status("busy", "st.rescanning")
                 comms = self.client.comms
@@ -405,6 +449,18 @@ class Engine(threading.Thread):
             self.status("error", "st.scan_failed", error=e)
         finally:
             self.events.put(("scan_done", None))
+
+    def resumed(self):
+        """Windows woke up. Devices may have gone back to their own effect."""
+        now = time.monotonic()
+        self.reapply_at = [now + s for s in RESUME_REAPPLY_SEC]
+
+    def _reapply_after_sleep(self):
+        if self.reapply_at and time.monotonic() >= self.reapply_at[0]:
+            self.reapply_at = self.reapply_at[1:]
+            with self.io:
+                self.keyboard_retry = 0
+                self._prepare_devices()
 
     # --- LED counts ---
     def _resize(self, dev_name, zone_name, n):
@@ -433,6 +489,7 @@ class Engine(threading.Thread):
     def render(self):
         """Send one frame. Returns whether anything is moving."""
         st = self._snapshot()
+        power = st["power"] and not self.dark
         now = time.monotonic()
         moving, unplugged = False, []
         with self.io:
@@ -442,8 +499,8 @@ class Engine(threading.Thread):
                     self.sent.pop(key, None)
                     continue
                 fx = st["overrides"].get(key, st["global"])
-                moving |= st["power"] and is_animated(fx)
-                colors = compute_colors(fx, n, now, seed=i) if st["power"] else [(0, 0, 0)] * n
+                moving |= power and is_animated(fx)
+                colors = compute_colors(fx, n, now, seed=i) if power else [(0, 0, 0)] * n
                 last, at = self.sent.get(key, (None, 0))
                 if colors == last and now - at < RESEND_SEC:
                     continue
@@ -476,6 +533,7 @@ class Engine(threading.Thread):
                 continue
             started = time.monotonic()
             try:
+                self._reapply_after_sleep()
                 if started - self.last_check > CHECK_DEVICES_SEC:
                     self._check_devices()
                 moving = self.render()

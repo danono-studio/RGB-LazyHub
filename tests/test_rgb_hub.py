@@ -2,15 +2,19 @@
 import json
 import os
 import queue
+import socket
 import string
 import sys
 import tempfile
+import threading
+import time
 import types
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import asus_keyboard  # noqa: E402
+import background  # noqa: E402
 import engine  # noqa: E402
 import i18n  # noqa: E402
 from effects import CATEGORIES, DEFAULT_FX, EFFECTS, RANDOM_EXCLUDE, compute_colors, is_animated, random_fx  # noqa: E402
@@ -71,6 +75,16 @@ class Translations(unittest.TestCase):
             self.assertTrue(all(ord(c) < 0x3000 or ord(c) > 0xFFFF for c in en), key)
         self.assertEqual(set(i18n.EFFECT_TEXT), set(EFFECTS))
 
+    def test_simplified_chinese(self):
+        self.addCleanup(i18n.set_language, "en")
+        i18n.set_language("cn")
+        self.assertEqual((i18n.t("power_on"), i18n.t("type.DRAM")), ("💡  灯光：开", "内存"))
+        texts = [zh for zh, _ in i18n.STRINGS.values()] + [s for zh, _ in i18n.EFFECT_TEXT.values() for s in zh]
+        for text in map(i18n.simplify, texts):
+            for c in text:
+                if 0x4E00 <= ord(c) <= 0x9FFF:
+                    c.encode("gb2312")  # raises for a character that is only used in Traditional Chinese
+
 
 class Settings(unittest.TestCase):
     def load(self, content):
@@ -121,6 +135,7 @@ class Settings(unittest.TestCase):
                 engine.start_openrgb(False, elevated=False)
                 self.assertEqual(started[0][-2:], ["--config", engine.OPENRGB_PROTECTED_DIR])
                 self.assertNotIn("--config", started[1])
+                self.assertNotIn("--startminimized", started[0] + started[1])  # would create a window: 140 MB
             finally:
                 (engine.FROZEN, engine.subprocess.Popen, engine.OPENRGB_PROTECTED_DIR, engine.OPENRGB_USER_DIR,
                  engine.find_openrgb_exe) = saved
@@ -132,8 +147,84 @@ class Settings(unittest.TestCase):
         fx = {**DEFAULT_FX, "effect": "fire", "speed": 7}
         good = {"global": fx, "overrides": {"GPU": fx}, "disabled": ["RAM"], "power": False, "zone_sizes": {"A|B": 60},
                 "profiles": {"p": {"global": fx, "overrides": {}}}, "shuffle": {"enabled": True, "interval": 300},
-                "language": "en", "theme": "light", "close_to_tray": False, "ignore_nzxt": False}
+                "language": "en", "theme": "light", "close_to_tray": False, "ignore_nzxt": False, "lock_off": True}
         self.assertEqual(self.load(good)[0], good)
+
+
+class Security(unittest.TestCase):
+    def test_variables_that_load_code_are_dropped(self):
+        original = dict(os.environ)
+        self.addCleanup(lambda: (os.environ.clear(), os.environ.update(original)))
+        bad = ("TCLLIBPATH", "TCL8_6_TM_PATH", "TK_LIBRARY", "QT_PLUGIN_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH")
+        os.environ.update(dict.fromkeys(bad, "C:\\somewhere"))
+        engine.clean_environment()
+        self.assertFalse(set(bad) & set(os.environ))
+        self.assertIn("PATH", os.environ)
+
+    def test_only_our_own_request_shows_the_window(self):
+        import importlib.machinery
+        import importlib.util
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "rgb_hub.pyw")
+        loader = importlib.machinery.SourceFileLoader("rgb_hub", path)
+        hub = importlib.util.module_from_spec(importlib.util.spec_from_loader("rgb_hub", loader))
+        loader.exec_module(hub)
+        self.assertNotIn("customtkinter", sys.modules)  # the background must not load the window's libraries
+        listener, events = socket.create_server(("127.0.0.1", 0)), queue.Queue()
+        self.addCleanup(listener.close)
+        threading.Thread(target=hub.accept_show_requests, args=(listener, events), daemon=True).start()
+        for data in (b"", b"GET / HTTP/1.1\r\n\r\n", hub.SHOW_REQUEST):
+            with socket.create_connection(listener.getsockname()) as s:
+                s.sendall(data)
+        self.assertEqual(events.get(timeout=5), ("show", None))
+        time.sleep(0.2)
+        self.assertTrue(events.empty())
+
+
+class BackgroundTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.addCleanup(setattr, engine, "CONFIG_PATH", engine.CONFIG_PATH)
+        engine.CONFIG_PATH = os.path.join(folder.name, "config.json")
+        self.engine = types.SimpleNamespace(states=[], dark=False, resumes=0, stop=lambda: None)
+        self.engine.set_state = self.engine.states.append
+        self.engine.resumed = lambda: setattr(self.engine, "resumes", self.engine.resumes + 1)
+        self.bg = background.Background(lambda state, events: self.engine)
+
+    def run_with(self, *kinds):
+        for kind in kinds:
+            self.bg.events.put(kind if isinstance(kind, tuple) else (kind, None))
+        return self.bg.run_until_shown()
+
+    def test_tray_works_without_a_window(self):
+        self.assertFalse(self.run_with("power", "quit"))
+        self.assertFalse(self.engine.states[-1]["power"])
+        self.assertFalse(engine.load_config()["power"])  # saved
+        self.assertFalse(self.run_with("random", "quit"))
+        self.assertTrue(self.engine.states[-1]["power"])
+
+    def test_window_starts_with_what_is_known(self):
+        devices = [{"key": "A", "name": "A", "type": "GPU", "leds": 60, "zones": [("Header", 60, 300)]}]
+        self.assertTrue(self.run_with(("devices", devices), ("status", ("ok", "st.connected", {"count": 1})), "show"))
+        self.assertEqual({self.bg.events.get()[0] for _ in range(2)}, {"devices", "status"})
+        self.assertEqual(self.bg.cfg["zone_sizes"], {"A|Header": 60})
+
+    def test_lock_and_resume(self):
+        self.run_with("lock", "quit")
+        self.assertFalse(self.engine.dark)  # off by default
+        self.bg.cfg["lock_off"] = True
+        self.run_with("lock", "quit")
+        self.assertTrue(self.engine.dark)
+        self.run_with("unlock", "resume", "quit")
+        self.assertEqual((self.engine.dark, self.engine.resumes), (False, 1))
+
+    def test_shuffle_is_not_written_to_disk(self):
+        self.bg.cfg["shuffle"]["enabled"] = True
+        self.assertIsNone(self.bg.shuffle_if_due())
+        self.bg.shuffle_next = 0
+        self.assertTrue(self.bg.shuffle_if_due())
+        self.assertEqual(len(self.engine.states), 1)
+        self.assertFalse(os.path.exists(engine.CONFIG_PATH))
 
 
 class EngineTest(unittest.TestCase):
@@ -169,6 +260,49 @@ class EngineTest(unittest.TestCase):
         e.set_state({**e.state, "power": False})
         e.render()
         self.assertEqual(self.b.frames[-1][0].red, 0)
+
+    def test_locked_pc_is_dark_and_comes_back(self):
+        e = self.make()
+        e.render()
+        e.dark = True
+        self.assertFalse(e.render())
+        self.assertEqual(self.a.frames[-1][0].blue, 0)
+        e.dark = False
+        e.render()
+        self.assertEqual(self.a.frames[-1][0].blue, 255)
+
+    def test_devices_are_set_up_again_after_sleep(self):
+        e, calls = self.make(), []
+        e._prepare_devices = lambda: calls.append(1)
+        e._reapply_after_sleep()
+        e.resumed()
+        e._reapply_after_sleep()
+        self.assertEqual(calls, [])  # not immediately
+        e.reapply_at = [0, 0]
+        for _ in range(4):
+            e._reapply_after_sleep()
+        self.assertEqual(len(calls), 2)
+
+    def test_no_endless_administrator_prompts(self):
+        e, prompts = self.make(), []
+        for name, value in (("OpenRGBClient", None), ("find_openrgb_exe", lambda: "x"), ("is_admin", lambda: False)):
+            self.addCleanup(setattr, engine, name, getattr(engine, name))
+            setattr(engine, name, value)  # None: connecting raises
+        self.addCleanup(setattr, engine, "ctypes", engine.ctypes)
+        shell = types.SimpleNamespace(ShellExecuteW=lambda *args: prompts.append(args) or 42)
+        engine.ctypes = types.SimpleNamespace(windll=types.SimpleNamespace(shell32=shell))
+        e._server_is_running = lambda: False
+        e._wait_for_server = lambda: (_ for _ in ()).throw(engine.EngineError("err.no_reply"))
+
+        def attempt():
+            with self.assertRaises(engine.EngineError):
+                e._open_client()
+        for _ in range(4):
+            attempt()
+        self.assertEqual(len(prompts), 1)
+        e.rescan()  # the user asks for it
+        attempt()
+        self.assertEqual(len(prompts), 2)
 
     def test_devices_found_late_are_picked_up(self):
         e = self.make()

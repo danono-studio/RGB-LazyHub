@@ -1,6 +1,6 @@
 # RGB Hub
 
-[English](README.md) | **繁體中文**
+[English](README.md) | **繁體中文** | [简体中文](README.zh-CN.md)
 
 用一個清楚好用的視窗，控制 Windows 電腦上所有的 RGB 燈光：主機板、顯示卡、記憶體、滑鼠等等。
 RGB Hub 以 [OpenRGB](https://codeberg.org/OpenRGB/OpenRGB) 控制硬體，安裝包已經內含。
@@ -20,16 +20,20 @@ RGB Hub 以 [OpenRGB](https://codeberg.org/OpenRGB/OpenRGB) 控制硬體，安�
 - 主色和副色可以各自固定、輪替或隨機換色
 - 快速情境、隨機燈效、自動輪播、設定檔
 - 明亮、暗色，或跟隨 Windows
-- 繁體中文與英文
+- 繁體中文、簡體中文與英文
 - 在系統匣執行，可開機自動啟動且不會跳 UAC
+- 可以在鎖定電腦時關燈，睡眠喚醒後會恢復燈效
+- 占用資源少：開機自動啟動時，打開視窗才會載入介面，OpenRGB 也不會建立視窗
 
 ## 安裝
 
 1. 到 [Releases 頁面](https://github.com/henrydino0405/RGB-LazyHub/releases/latest)下載 `RGB_Hub_Setup_x.y.z.exe` 並執行。
 2. 安裝檔沒有程式碼簽章，Windows SmartScreen 可能會警告。信任的話請按「其他資訊 → 仍要執行」。
-3. 要控制**記憶體燈光**，請另外安裝 [PawnIO](https://github.com/namazso/PawnIO.Setup/releases) 驅動程式；其他裝置不需要。
+3. 要控制**記憶體燈光**，請另外安裝 [PawnIO](https://github.com/namazso/PawnIO.Setup/releases) 驅動程式。部分較舊的主機板也需要，例如燈光走 SMBus 的 ASRock 和 Gigabyte 機型。USB 裝置和大多數顯示卡不需要。
 
 需要 64 位元的 Windows 10 或 11。安裝時，以及 OpenRGB 啟動時，會要求管理員權限，因為控制記憶體燈光需要它。
+
+**要更新？** 直接執行新的安裝檔就可以，設定會保留。
 
 ## 使用須知
 
@@ -38,8 +42,12 @@ RGB Hub 以 [OpenRGB](https://codeberg.org/OpenRGB/OpenRGB) 控制硬體，安�
 - **NZXT 裝置**預設交給 NZXT CAM 控制，可以在設定裡更改。
 - **找不到裝置？** RGB Hub 可以控制 OpenRGB 支援的裝置，另外加上 ASUS ROG Azoth X 鍵盤（接線或使用專屬接收器，不含 ROG Omni 接收器）。這把鍵盤整把同一個顏色，沒有逐鍵燈效。請查看 [OpenRGB 支援清單](https://openrgb.org/devices.html)。
 - **開機自動啟動**會建立一個工作排程，以管理員權限執行 RGB Hub，登入時就不會跳 UAC。因此 RGB Hub 一定會裝在 `Program Files`，OpenRGB 也使用那裡專屬的設定資料夾，不會載入使用者資料夾裡的外掛。
+- **結束 RGB Hub** 後，燈會停在最後的顏色，OpenRGB 伺服器會繼續在背景執行，直到重新開機。這樣下次啟動就不需要再確認管理員權限。
+- **情境和設定檔**可能會換掉你為單一裝置設定的燈效。套用情境前，RGB Hub 會先詢問。
+- **光敏感者**請避免「閃爍」「警示燈」「閃電」這三種會閃動的燈效。隨機燈效不會選到「閃爍」和「警示燈」。
+- **回報問題：** 打開設定，按「複製診斷資訊」，再貼到[新的 Issue](https://github.com/henrydino0405/RGB-LazyHub/issues/new)。內容是你的燈光裝置和最近的事件，不會自動傳送。
 
-目前只在一台電腦上測試過：ASUS ROG STRIX B850-F、ASUS ROG Astral RTX 5090、Corsair Vengeance RGB DDR5、Razer Basilisk V3 Pro 與 Mouse Dock Pro、ASUS ROG Azoth X。歡迎回報其他硬體的使用情況。
+燈光目前只在一台電腦上測試過：ASUS ROG STRIX B850-F、ASUS ROG Astral RTX 5090、Corsair Vengeance RGB DDR5、Razer Basilisk V3 Pro 與 Mouse Dock Pro、ASUS ROG Azoth X。歡迎回報其他硬體的使用情況。
 
 RGB Hub 只和你電腦上的 OpenRGB 溝通，不收集資料，也不會傳送任何東西到網路。設定存放在 `%APPDATA%\RGB Hub`。
 

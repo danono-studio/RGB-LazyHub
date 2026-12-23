@@ -1,4 +1,4 @@
-﻿; RGB Hub installer (Inno Setup 6). Built by build.ps1, which passes AppVersion, DistDir and OpenRGBDir.
+﻿; RGB Hub installer (Inno Setup 6). Built by build.ps1, which passes AppVersion, DistDir, OpenRGBDir and LicenseDir.
 
 #define AppName "RGB Hub"
 #define AppExe "RGB Hub.exe"
@@ -38,6 +38,7 @@ ShowLanguageDialog=yes
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "zh"; MessagesFile: "compiler:Default.isl,ChineseTraditional.isl"
+Name: "cn"; MessagesFile: "compiler:Default.isl,ChineseSimplified.isl"
 
 [Messages]
 en.WelcomeLabel2=This will install [name/ver] on your computer.%n%nRGB Hub uses OpenRGB to control the lighting of your motherboard, graphics card, memory, mouse and more from one window.%n%nBefore you continue, turn off lighting control in other RGB software such as Armoury Crate.
@@ -54,6 +55,7 @@ Name: "desktopicon"; Description: "{cm:DesktopIcon}"; GroupDescription: "{cm:Sho
 [InstallDelete]
 ; Remove libraries of the previous version
 Type: filesandordirs; Name: "{app}\_internal"
+Type: filesandordirs; Name: "{app}\licenses"
 
 [Files]
 Source: "{#DistDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
@@ -61,6 +63,8 @@ Source: "{#OpenRGBDir}\*"; DestDir: "{app}\openrgb"; Flags: recursesubdirs creat
 Source: "..\rgbhub.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "..\THIRD_PARTY.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#LicenseDir}\*"; DestDir: "{app}\licenses"; Flags: ignoreversion
+Source: "..\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion
 Source: "helper.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "helper.ps1"; Flags: dontcopy
 
