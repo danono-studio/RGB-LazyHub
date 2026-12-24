@@ -21,7 +21,7 @@ from asus_keyboard import AsusKeyboard, find_keyboards
 from effects import COLOR_MODES, DEFAULT_FX, EFFECTS, compute_colors, is_animated
 from i18n import LANGUAGES
 
-APP_VERSION = "1.3.1"
+APP_VERSION = "1.3.2"
 FROZEN = getattr(sys, "frozen", False)  # True when packaged by PyInstaller
 APP_DIR = os.path.dirname(sys.executable if FROZEN else os.path.abspath(__file__))
 APPDATA = os.environ.get("APPDATA") or APP_DIR

@@ -34,7 +34,9 @@ RGB Hub is a friendly interface on top of [OpenRGB](https://codeberg.org/OpenRGB
 
 Requires 64-bit Windows 10 or 11. Windows asks for administrator rights during installation and when OpenRGB starts, because memory lighting needs them.
 
-**Upgrading?** Run the new installer over the old version. Your settings are kept.
+**Upgrading?** Run the new installer: it finds the folder of the old version by itself and updates it there. Your settings are kept.
+
+**Uninstalling?** Use **Uninstall RGB Hub** in the program folder, or the Windows settings. It removes the program, its shortcuts and the automatic start, and asks whether to keep your settings and the OpenRGB settings.
 
 ## Good to know
 

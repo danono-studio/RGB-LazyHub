@@ -96,8 +96,40 @@ jobs:
           if ($acl | Where-Object { $_ -notmatch '^(NT AUTHORITY\\SYSTEM|BUILTIN\\Administrators) FullControl$|^BUILTIN\\Users ReadAndExecute, Synchronize$' }) {
               throw 'Others can change the folder'
           }
-          $uninstall = Start-Process "$app\unins000.exe" -Wait -PassThru -ArgumentList $silent
-          if ($uninstall.ExitCode -or (Test-Path $app)) { throw 'The folder was not removed' }
+          # An update finds that folder by itself, also when the entry in Windows' list of programs is lost
+          $entry = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{8C3F2A51-6D2B-4E8A-9B7C-2F1E5D4A3B60}_is1'
+          $usual = "$env:SystemDrive\RGB Hub"
+          foreach ($folder in $app, $usual) {
+              if ($folder -eq $usual) {
+                  if ($code = Install $usual) { throw "Setup failed: $code" }
+                  Remove-Item $entry
+              }
+              Set-Content "$folder\LICENSE.txt" 'old'
+              $update = Start-Process $installer -Wait -PassThru -ArgumentList $silent
+              if ($update.ExitCode) { throw "Update failed: $($update.ExitCode)" }
+              if ((Get-Content "$folder\LICENSE.txt" -TotalCount 1) -eq 'old') { throw "$folder was not updated" }
+              if (Test-Path "$env:ProgramFiles\RGB Hub") { throw 'The update went to another folder' }
+              if ((Get-ItemProperty $entry).'Inno Setup: App Path' -ne $folder) { throw 'Windows lists another folder' }
+          }
+
+          # Uninstalling keeps the settings, or deletes them when asked to, and leaves nothing else
+          $settings, $openrgb = "$env:APPDATA\RGB Hub", "$env:APPDATA\OpenRGB"
+          foreach ($run in @{ Folder = $app; Options = @() }, @{ Folder = $usual; Options = '/DELETESETTINGS', '/DELETEOPENRGB' }) {
+              New-Item -ItemType Directory -Force "$settings\more", "$openrgb\logs" | Out-Null
+              Set-Content "$settings\config.json", "$settings\more\file", "$openrgb\OpenRGB.json" '{}'
+              Set-Content "$($run.Folder)\_internal\added.txt", "$($run.Folder)\openrgb\added.txt" 'x'
+              $action = New-ScheduledTaskAction -Execute "$($run.Folder)\RGB Hub.exe"
+              Register-ScheduledTask -TaskName 'RGB Hub' -Action $action | Out-Null
+              $uninstall = Start-Process "$($run.Folder)\unins000.exe" -Wait -PassThru -ArgumentList ($silent + $run.Options)
+              if ($uninstall.ExitCode -or (Test-Path $run.Folder)) { throw "$($run.Folder) was not removed" }
+              if (Get-ScheduledTask -TaskName 'RGB Hub' -ErrorAction SilentlyContinue) { throw 'The task was not removed' }
+              if (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\RGB Hub.lnk") { throw 'The shortcut was not removed' }
+              foreach ($data in $settings, $openrgb) {
+                  if ((Test-Path $data) -eq [bool]$run.Options.Count) { throw "Wrong: $data exists = $(Test-Path $data)" }
+              }
+          }
+          if (Test-Path $entry) { throw 'Windows still lists RGB Hub' }
+
           # Folders that other programs can replace, or that contain something else, are refused
           New-Item -ItemType Directory "$env:SystemDrive\Shared", "$env:SystemDrive\Used\Files" | Out-Null
           foreach ($folder in "$env:USERPROFILE\RGB Hub", "$env:SystemDrive\Shared\RGB Hub", "$env:SystemDrive\Used") {
