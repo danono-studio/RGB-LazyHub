@@ -342,6 +342,8 @@ class App(ctk.CTk):
         self._paint_scan()
         self.power_btn = self._button(header, "", self._toggle_power, width=112, height=38, corner_radius=19)
         self.power_btn.pack(side="right", padx=(0, 12))
+        from studio_ui import center
+        self._button(header, t("studio"), lambda: center(self), width=112, height=36).pack(side="right", padx=8)
         self._paint_power()
 
     def _paint_update(self):
@@ -394,6 +396,7 @@ class App(ctk.CTk):
         tabs = Tabs(card, [(s, t(f"interval.{s}")) for s in SHUFFLE_INTERVALS], self._set_shuffle_interval,
                     self.font(12), height=30)
         tabs.pack(fill="x", padx=20, pady=(6, 16))
+        self.interval_tabs = tabs
         tabs.select(self.cfg["shuffle"]["interval"])
 
     def _build_devices(self, parent):
@@ -936,7 +939,7 @@ class App(ctk.CTk):
         name = (name or "").strip()[:MAX_PROFILE_NAME].strip()
         if name and (name not in self.cfg["profiles"] or messagebox.askyesno(
                 t("profiles.save_title"), t("profiles.overwrite_ask", name=name), parent=self)):
-            self.cfg["profiles"][name] = copy.deepcopy({k: self.cfg[k] for k in ("global", "overrides")})
+            self.cfg["profiles"][name] = copy.deepcopy({k: self.cfg[k] for k in ("global", "overrides", "zones")})
             self._persist()
             self._refresh_profiles(name)
             self._set_status("ok", "st.profile_saved", name=name)
@@ -945,6 +948,7 @@ class App(ctk.CTk):
         name = self.profile_var.get()
         p = self.cfg["profiles"].get(name)
         if p:
+            self.cfg["zones"] = copy.deepcopy(p.get("zones", {}))
             self._replace_fx(eng.clean_fx(p["global"]), {k: eng.clean_fx(v) for k, v in p["overrides"].items()})
             self._set_status("ok", "st.profile_loaded", name=name)
 
@@ -957,20 +961,34 @@ class App(ctk.CTk):
             self._refresh_profiles()
 
     # --- Start with Windows ---
-    def _query_autostart(self, announce=False):
+    def _query_autostart(self, announce=False, desired=None):
         def work():
-            self.events.put(("autostart", (eng.autostart_command(), announce)))
+            answer = eng.autostart_command()
+            if desired is not None:
+                for delay in (0.5, 1, 2, 3):
+                    if answer is not False and bool(answer) == desired:
+                        break
+                    time.sleep(delay)
+                    answer = eng.autostart_command()
+                if bool(answer) != desired:
+                    answer = False
+            if generation == self._task_generation:
+                self.events.put(("autostart", (answer, announce)))
+        generation = self._task_generation = getattr(self, "_task_generation", 0) + 1
         threading.Thread(target=work, daemon=True).start()
 
     def _paint_autostart(self):
-        self.autostart_var.set(self.autostart is not None)
+        self.autostart_var.set(bool(self.autostart))
+        if self.autostart is False:
+            self.autostart_hint.configure(text=t("st.task_unknown"))
+            return
         stale = self.autostart and os.path.normcase(self.autostart) != os.path.normcase(eng.launch_command()[0])
         self.autostart_hint.configure(text=t("autostart.stale") if stale else "")
 
     def _toggle_autostart(self):
         if eng.set_autostart(self.autostart_var.get()):
             self._set_status("busy", "st.autostart_busy")
-            self.after(4000, self._query_autostart, True)
+            self._query_autostart(True, self.autostart_var.get())
         else:
             self._paint_autostart()
             messagebox.showwarning("RGB Hub", t("autostart.need_admin"), parent=self)
@@ -1004,7 +1022,9 @@ class App(ctk.CTk):
         elif kind == "autostart":
             self.autostart, announce = payload
             self._paint_autostart()
-            if announce:
+            if self.autostart is False:
+                self._set_status("error", "st.task_unknown")
+            elif announce:
                 self._set_status("ok", "st.autostart_off" if self.autostart is None else "st.autostart_on")
         elif kind == "show":
             self._bring_to_front()

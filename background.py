@@ -1,4 +1,5 @@
 """Everything that keeps running without a window: settings, engine, tray icon and shuffle."""
+import subprocess
 import collections
 import os
 import queue
@@ -8,6 +9,7 @@ import time
 import engine as eng
 import i18n
 import updates
+import studio
 from effects import random_fx
 from i18n import t
 from tray import TrayIcon
@@ -28,6 +30,7 @@ class Background:
         self.update = seen if self.cfg["update_check"] and updates.is_newer(seen) else None  # newer version
         wait = updates.EVERY_SEC - age if age >= 0 else 0  # below 0: the clock was set back
         self.update_next = time.monotonic() + max(updates.FIRST_SEC, wait)  # once a day, also across restarts
+        self.automation = studio.Controller()
         self.latest = {}  # last "status" and "devices" events, for a window that opens later
         self.history = collections.deque(maxlen=40)  # (time, text) of recent events, for the diagnostics
 
@@ -52,7 +55,7 @@ class Background:
     def shuffle_if_due(self):
         """Returns the new effect settings, or None. They are not saved: that would write to the disk
         for every change, and they are random anyway."""
-        if not (self.cfg["shuffle"]["enabled"] and self.cfg["power"] and time.monotonic() >= self.shuffle_next):
+        if self.automation.active or not (self.cfg["shuffle"]["enabled"] and self.cfg["power"] and time.monotonic() >= self.shuffle_next):
             return None
         fx = random_fx(self.cfg["global"]["effect"])
         self.cfg["global"].update(fx)
@@ -62,6 +65,8 @@ class Background:
 
     # --- New versions ---
     def check_update_if_due(self):
+        if self.automation.changed(self.cfg):
+            self.push()
         if self.cfg["update_check"] and time.monotonic() >= self.update_next:
             self.update_next = time.monotonic() + updates.EVERY_SEC
             threading.Thread(target=lambda: self.events.put(("update", updates.latest_version())), daemon=True).start()
@@ -72,6 +77,8 @@ class Background:
             self.update_next = time.monotonic() + updates.RETRY_SEC
             return
         self.update = version if updates.is_newer(version) and self.cfg["update_check"] else None
+        if not self.update and self.cfg["update_check"]:
+            self.cfg["update_seen"] = ""
         if self.update and self.cfg["update_seen"] != version and self.tray.notify(
                 t("update.title", version=version), t("update.text")):
             self.cfg["update_seen"] = version  # one notification per version; the button in the window stays
@@ -80,7 +87,7 @@ class Background:
         self._save()
 
     def push(self):
-        self.engine.set_state(eng.engine_state(self.cfg))
+        self.engine.set_state(self.automation.resolve(self.cfg, eng.engine_state(self.cfg)))
 
     # --- Events ---
     def note(self, kind, payload):
@@ -96,7 +103,12 @@ class Background:
         elif kind == "update":
             self._update_answer(payload)
         elif kind == "update_page":
-            updates.open_page()
+            try:
+                updates.open_page()
+            except (OSError, subprocess.SubprocessError):
+                self.log("Cannot open " + updates.PAGE)
+                self.tray.notify("RGB Hub", updates.PAGE)
+                self.events.put(("status", ("error", "st.page_failed", {})))
             return True
         elif kind in ("resume", "lock", "unlock"):
             self.log(kind)

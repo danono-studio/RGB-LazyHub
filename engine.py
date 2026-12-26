@@ -3,7 +3,8 @@ import base64
 import copy
 import ctypes
 import glob
-import html
+import xml.etree.ElementTree as ET
+import studio
 import json
 import os
 import re
@@ -21,7 +22,7 @@ from asus_keyboard import AsusKeyboard, find_keyboards
 from effects import COLOR_MODES, DEFAULT_FX, EFFECTS, compute_colors, is_animated
 from i18n import LANGUAGES
 
-APP_VERSION = "1.3.2"
+APP_VERSION = "2.0.0"
 FROZEN = getattr(sys, "frozen", False)  # True when packaged by PyInstaller
 APP_DIR = os.path.dirname(sys.executable if FROZEN else os.path.abspath(__file__))
 APPDATA = os.environ.get("APPDATA") or APP_DIR
@@ -116,6 +117,10 @@ def load_config():
     except OSError:
         pass
 
+    return normalize(saved)
+
+
+def normalize(saved):
     def get(key, kind, default):
         return saved[key] if isinstance(saved.get(key), kind) else default
 
@@ -127,7 +132,7 @@ def load_config():
         "power": get("power", bool, True),
         "zone_sizes": {k: n for k, n in get("zone_sizes", dict, {}).items()
                        if "|" in k and type(n) is int and 0 <= n <= MAX_ZONE_LEDS},
-        "profiles": {name: {"global": clean_fx(p.get("global")), "overrides": clean_fx_map(p.get("overrides"))}
+        "profiles": {name: {"global": clean_fx(p.get("global")), "overrides": clean_fx_map(p.get("overrides")), **({"zones": clean_fx_map(p["zones"])} if "zones" in p else {})}
                      for name, p in get("profiles", dict, {}).items() if isinstance(p, dict)},
         "shuffle": {"enabled": get("shuffle", dict, {}).get("enabled") is True,
                     "interval": interval if interval in SHUFFLE_INTERVALS else 60},
@@ -138,13 +143,16 @@ def load_config():
         "lock_off": get("lock_off", bool, False),
         "update_check": get("update_check", bool, True),
         "update_seen": get("update_seen", str, "")[:20],  # version the user was already told about
-        "update_checked": max(0, saved["update_checked"]) if type(saved.get("update_checked")) is int else 0,  # time.time()
+        **studio.options(saved, clean_fx),
+        "update_checked": saved["update_checked"] if type(saved.get("update_checked")) is int and 0 <= saved["update_checked"] <= time.time() else 0,  # time.time()
     }
 
 
 def engine_state(cfg):
     """The part of the settings that the engine needs."""
-    return {k: cfg[k] for k in ("global", "overrides", "disabled", "power", "zone_sizes", "ignore_nzxt")}
+    state = {k: cfg[k] for k in ("global", "overrides", "disabled", "power", "zone_sizes", "ignore_nzxt")}
+    state.update(fps=cfg.get("fps", 30), zones=cfg.get("zones", {}))
+    return state
 
 
 def remember_zone_sizes(cfg, devices):
@@ -203,14 +211,26 @@ def launch_command(options="--minimized"):
 
 def autostart_command():
     """Program the scheduled task runs, or None when there is no task."""
-    r = subprocess.run([system_program("schtasks.exe"), "/query", "/tn", TASK_NAME, "/xml"], capture_output=True,
-                       creationflags=subprocess.CREATE_NO_WINDOW)
-    if r.returncode != 0:
-        return None
-    utf16 = r.stdout[:2] in (b"\xff\xfe", b"\xfe\xff")
-    xml = r.stdout.decode("utf-16" if utf16 else "mbcs", errors="ignore")
-    start = xml.find("<Command>")
-    return html.unescape(xml[start + 9:xml.find("</Command>")]).strip().strip('"') if start >= 0 else ""
+    script = (r'$ErrorActionPreference="Stop"; $s=New-Object -ComObject Schedule.Service; $s.Connect(); '
+              r'try { $task=$s.GetFolder("\").GetTask("RGB Hub") } catch { '
+              r'if ($_.Exception.HResult -eq -2147024894) {exit 2}; exit 1 }; '
+              r'[Console]::OutputEncoding=[Text.Encoding]::UTF8; [Console]::Write($task.Xml)')
+    try:
+        r = subprocess.run([system_program("WindowsPowerShell", "v1.0", "powershell.exe"),
+                            "-NoProfile", "-NonInteractive", "-Command", script], capture_output=True,
+                           timeout=12, creationflags=subprocess.CREATE_NO_WINDOW)
+        if r.returncode == 2:
+            return None
+        if r.returncode:
+            return False
+        data = r.stdout.decode("utf-16" if r.stdout[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig")
+        root = ET.fromstring(data)
+        if root.findtext(".//{*}Settings/{*}Enabled", "true").strip().lower() in ("false", "0"):
+            return None
+        path = root.findtext(".//{*}Command", "").strip().strip('"')
+        return path or False
+    except (OSError, subprocess.TimeoutExpired, ValueError, ET.ParseError):
+        return False  # unknown; distinct from disabled
 
 
 def autostart_script(enabled, exe, args, folder):
@@ -227,7 +247,7 @@ def autostart_script(enabled, exe, args, folder):
             f"Register-ScheduledTask -TaskName {q(TASK_NAME)} -Force "
             f"-Action (New-ScheduledTaskAction -Execute {q(exe)} -Argument {q(args)} -WorkingDirectory {q(folder)}) "
             f"-Trigger (New-ScheduledTaskTrigger -AtLogOn -User {user}) "
-            f"-Principal (New-ScheduledTaskPrincipal -UserId {user} -LogonType Interactive -RunLevel Highest) "
+            f"-Principal (New-ScheduledTaskPrincipal -UserId {user} -LogonType Interactive -RunLevel Limited) "
             "-Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries "
             "-ExecutionTimeLimit ([TimeSpan]::Zero))"
         )
@@ -298,6 +318,8 @@ class Engine(threading.Thread):
         self.events = events
         self.client = None
         self.controlled = []  # [(key, device)]
+        self.wake = threading.Event()
+        self.health = {}
         self.sent = {}  # key -> (colors, time)
         self.keyboards = []  # driven directly, because OpenRGB does not know them
         self.keyboard_retry = 0  # no keyboards are opened before this time
@@ -316,6 +338,7 @@ class Engine(threading.Thread):
         state = copy.deepcopy(state)
         with self.state_lock:
             self.state = state
+        self.wake.set()
 
     def _snapshot(self):
         with self.state_lock:
@@ -422,6 +445,7 @@ class Engine(threading.Thread):
             "key": key,
             "name": d.name,
             "type": d.type.name,
+            "parts": studio.parts(d),
             "leds": len(d.leds),
             "zones": [(z.name, z.num_leds, z.leds_max) for z in d.data.zones if z.leds_min != z.leds_max],
         } for key, d in self.controlled]))
@@ -512,6 +536,8 @@ class Engine(threading.Thread):
                 fx = st["overrides"].get(key, st["global"])
                 moving |= power and is_animated(fx)
                 colors = compute_colors(fx, n, now, seed=i) if power else [(0, 0, 0)] * n
+                if power and st.get("zones"):
+                    moving |= studio.apply_parts(st["zones"], key, d, colors, now)
                 last, at = self.sent.get(key, (None, 0))
                 if colors == last and now - at < RESEND_SEC:
                     continue
@@ -521,6 +547,8 @@ class Engine(threading.Thread):
                     if not isinstance(d, AsusKeyboard):
                         raise
                     unplugged.append(d)
+                    continue
+                self.health[key] = time.time()
                 self.sent[key] = (colors, now)
             if unplugged:
                 for keyboard in unplugged:
@@ -554,12 +582,15 @@ class Engine(threading.Thread):
                 self.status("busy", "st.lost")
                 self._drop_client()
                 continue
-            # Still lighting only needs to notice new settings, so it can idle at 10 checks a second
-            time.sleep(max(0.005, (1 / FPS if moving else 0.1) - (time.monotonic() - started)))
+            # New settings wake idle lighting immediately.
+            frame = 1 / self._snapshot().get("fps", FPS) if moving else 0.5
+            self.wake.wait(max(0.002, frame - (time.monotonic() - started)))
+            self.wake.clear()
 
     def _drop_client(self):
         with self.io:
             client, self.client, self.controlled = self.client, None, []
+            self.health.clear()
             self.sent.clear()
             try:
                 if client:

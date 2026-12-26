@@ -151,7 +151,7 @@ class Settings(unittest.TestCase):
                 "profiles": {"p": {"global": fx, "overrides": {}}}, "shuffle": {"enabled": True, "interval": 300},
                 "language": "en", "theme": "light", "close_to_tray": False, "ignore_nzxt": False, "lock_off": True,
                 "update_check": False, "update_seen": "1.4.0", "update_checked": 1700000000}
-        self.assertEqual(self.load(good)[0], good)
+        self.assertEqual(self.load(good)[0], {**good, "fps": 30, "zones": {}, "rules": [], "paused": False})
 
 
 class Security(unittest.TestCase):
@@ -508,6 +508,18 @@ class WindowTest(unittest.TestCase):
         while time.monotonic() < end:
             cls.app.update()
             time.sleep(0.01)
+
+    def test_control_center(self):
+        import studio_ui
+        self.app.devices[0]["parts"] = [("0:Header", 0, 60)]
+        win, switch, pages = studio_ui.center(self.app)
+        try:
+            for page in pages:
+                switch(page)
+                self.wait(0.2)
+        finally:
+            win.destroy()
+            del self.app.devices[0]["parts"]
 
     def test_theme_changes_without_hiding_the_window(self):
         hidden = []

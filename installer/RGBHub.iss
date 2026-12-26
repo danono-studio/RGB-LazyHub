@@ -242,7 +242,7 @@ begin
   Result := FolderMessage(RunHelper('-Folder "' + Folder + '" -Create'), Folder);
   // Close RGB Hub and OpenRGB, because files in use cannot be replaced
   if Result = '' then
-    RunHelper('-Close');
+    if RunHelper('-Close') <> 0 then Result := FmtMessage(CustomMessage('FolderFailed'), [Folder]);
 end;
 
 function SettingsFolder: String;

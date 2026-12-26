@@ -41,6 +41,9 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check --only-binary :all: -r requirements-build.txt
 
+      - name: Check pinned Python dependencies against OSV
+        run: python installer/check_packages.py
+
       - name: Get OpenRGB and Inno Setup
         run: |
           $ProgressPreference = 'SilentlyContinue'
@@ -136,6 +139,12 @@ jobs:
               if (-not (Install $folder)) { throw "$folder was accepted" }
               if (Test-Path "$folder\RGB Hub.exe") { throw "Files were copied to $folder" }
           }
+
+      - name: Verify release signature before creating a draft
+        if: github.ref_type == 'tag'
+        run: |
+          $sig = Get-AuthenticodeSignature (Get-Item dist/*.exe).FullName
+          if ($sig.Status -ne 'Valid' -or !$sig.TimeStamperCertificate) { throw 'Signed release required' }
 
       - name: Show SHA-256
         run: |

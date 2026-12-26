@@ -54,6 +54,14 @@ def main():
     if eng.START_OPENRGB in sys.argv:  # the elevated helper, see engine.start_openrgb
         eng.start_openrgb(eng.DETECT_NZXT in sys.argv, elevated=True)
         return
+    if sys.argv[1:] == ["--check-ui"]:
+        # No hardware, settings file or interaction with the running instance.
+        try:
+            from studio_ui import check_ui
+            check_ui()
+        except Exception:
+            sys.exit(3)
+        return
     listener = claim_single_instance()
     if listener is None:
         return
