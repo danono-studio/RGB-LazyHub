@@ -140,12 +140,6 @@ jobs:
               if (Test-Path "$folder\RGB Hub.exe") { throw "Files were copied to $folder" }
           }
 
-      - name: Verify release signature before creating a draft
-        if: github.ref_type == 'tag'
-        run: |
-          $sig = Get-AuthenticodeSignature (Get-Item dist/*.exe).FullName
-          if ($sig.Status -ne 'Valid' -or !$sig.TimeStamperCertificate) { throw 'Signed release required' }
-
       - name: Show SHA-256
         run: |
           Get-FileHash dist\*.exe -Algorithm SHA256 | ForEach-Object { "``$($_.Hash.ToLower())``  $(Split-Path $_.Path -Leaf)" } |

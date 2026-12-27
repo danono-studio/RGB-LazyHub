@@ -259,10 +259,10 @@ class App(ctk.CTk):
             self._label(card.head, title, 14, weight="bold").pack(side="left")
         return card
 
-    def _dialog(self, title):
+    def _dialog(self, title, resizable=False):
         win = Dialog(self, fg_color=C["card"])
         win.title(title)
-        win.resizable(False, False)
+        win.resizable(resizable, resizable)  # once: a second call soon after leaves the window hidden
         win.transient(self)
         if os.path.exists(ICON_PATH):
             win.after(250, lambda: win.winfo_exists() and win.iconbitmap(ICON_PATH))  # customtkinter sets its own at 200 ms
@@ -271,6 +271,8 @@ class App(ctk.CTk):
         def focus():
             if win.winfo_exists():
                 win._shown = True
+                if win.state() == "withdrawn":
+                    win.deiconify()
                 win.lift()
                 win.focus_force()
                 win.grab_set()
@@ -744,14 +746,17 @@ class App(ctk.CTk):
         self._push()
 
     def _apply_scene(self, key):
-        overrides = {}
-        if self.cfg["overrides"]:
-            replace = messagebox.askyesnocancel(t("scene.own_title"), t("scene.own_ask", count=len(self.cfg["overrides"])),
+        overrides, zones = {}, {}
+        own = len(self.cfg["overrides"]) + len(self.cfg["zones"])
+        if own:
+            replace = messagebox.askyesnocancel(t("scene.own_title"), t("scene.own_ask", count=own),
                                                 parent=self)
             if replace is None:
                 return
-            overrides = {} if replace else self.cfg["overrides"]
+            if not replace:
+                overrides, zones = self.cfg["overrides"], self.cfg["zones"]
         self.target = None
+        self.cfg["zones"] = zones
         self._replace_fx({**self.cfg["global"], "color1_mode": "fixed", "color2_mode": "fixed", **SCENES[key]}, overrides)
         self._set_status("ok", "st.scene", scene=key)
 
@@ -902,6 +907,12 @@ class App(ctk.CTk):
     def _push(self):
         self.background.push()
         self._persist_soon()
+        if self.background.automation.active:  # after the message of the action itself
+            self.after_idle(self._show_automation)
+
+    def _show_automation(self):
+        if self.background.automation.active:
+            self._set_status("busy", "st.auto_active", name=self.background.automation.active)
 
     def _persist_soon(self):
         if self._save_job:

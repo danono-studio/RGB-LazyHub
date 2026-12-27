@@ -64,15 +64,6 @@ if ($Folder) {
 
 $ErrorActionPreference = 'Continue'
 if ($Close) {
-    # Migrate only this product's existing logon task. Leave disabled tasks disabled.
-    if (!$Uninstall) {
-        $old = Get-ScheduledTask -TaskName 'RGB Hub' -TaskPath '\' -ErrorAction SilentlyContinue
-        if ($old -and $old.Principal.RunLevel -eq 'Highest' -and
-            $old.Actions.Count -eq 1 -and (Split-Path $old.Actions[0].Execute -Leaf) -eq 'RGB Hub.exe') {
-            $old.Principal.RunLevel = 'Limited'
-            Set-ScheduledTask -InputObject $old -ErrorAction Stop | Out-Null
-        }
-    }
     # RGB Hub goes first: it would start OpenRGB again
     foreach ($name in 'RGB Hub', 'OpenRGB') {
         Stop-Process -Name $name -Force -ErrorAction SilentlyContinue

@@ -19,6 +19,7 @@ RGB Hub is a friendly interface on top of [OpenRGB](https://codeberg.org/OpenRGB
 - The same effect everywhere, or a different one for each device
 - Main and second color can each stay fixed, cycle, or change at random
 - Quick scenes, random effects, auto shuffle and saved profiles
+- **Control center**: switch profiles by time of day or by the game in front, give each zone of a device its own effect, back up and restore your lighting, and see when each device last got a command
 - Light and dark appearance, or the same as Windows
 - English, Traditional Chinese and Simplified Chinese
 - Runs in the tray, and can start with Windows without a UAC prompt
@@ -47,6 +48,8 @@ Requires 64-bit Windows 10 or 11. Windows asks for administrator rights during i
 - **Start with Windows** creates a scheduled task that runs RGB Hub with administrator rights, which avoids a UAC prompt at every logon. For that reason the installer protects the folder you choose, so that only administrators can change it, and refuses folders that other programs could replace; a new folder directly on a drive, such as `D:\RGB Hub`, works. OpenRGB uses its own settings folder there: plugins in your user folder are not loaded.
 - **Quitting RGB Hub** leaves the last colors on, and the OpenRGB server keeps running in the background until you restart Windows. That way the next start needs no administrator prompt.
 - **Scenes and profiles** can replace effects you gave to single devices. RGB Hub asks first when you apply a scene.
+- **Automation** changes the lighting to a saved profile while a rule applies, and back afterwards. Games come before times. Changes you make meanwhile show when the rule ends; you can pause automation in the control center.
+- **Backups** contain the paths of the games in your rules. Check the file before you share it.
 - **Photosensitive?** Avoid the Strobe, Police and Lightning effects, which flash. Random effects never pick Strobe or Police.
 - **Reporting a problem:** open Settings, click **Copy diagnostics** and paste the text into a [new issue](https://github.com/danono-studio/RGB-LazyHub/issues/new). It lists your lighting devices and recent events. Nothing is sent by itself.
 
@@ -72,6 +75,7 @@ GitHub Actions does the same for every change ([build.yml](.github/workflows/bui
 | `background.py` | What runs without a window: settings, tray, shuffle |
 | `window.py` | The window |
 | `effects.py` | The 32 effects |
+| `studio.py`, `studio_ui.py` | Control center: rules, zones, backup |
 | `engine.py` | OpenRGB connection, settings, start with Windows |
 | `asus_keyboard.py` | ROG Azoth X keyboard, which OpenRGB 1.1 does not support |
 | `i18n.py` | All text |

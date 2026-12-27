@@ -514,12 +514,31 @@ class WindowTest(unittest.TestCase):
         self.app.devices[0]["parts"] = [("0:Header", 0, 60)]
         win, switch, pages = studio_ui.center(self.app)
         try:
+            self.wait(0.6)
+            self.assertTrue(win.winfo_viewable())
             for page in pages:
                 switch(page)
                 self.wait(0.2)
         finally:
             win.destroy()
             del self.app.devices[0]["parts"]
+
+    def test_scene_asks_about_zones_too(self):
+        zone, ask = "Board|0:Header", self.window.messagebox.askyesnocancel
+        self.addCleanup(setattr, self.window.messagebox, "askyesnocancel", ask)
+        for answer, kept in ((None, True), (False, True), (True, False)):
+            self.app.cfg["zones"] = {zone: dict(DEFAULT_FX)}
+            self.window.messagebox.askyesnocancel = lambda *args, **kwargs: answer
+            self.app._apply_scene(next(iter(self.window.SCENES)))
+            self.assertEqual(zone in self.app.cfg["zones"], kept)
+        self.app.cfg["zones"] = {}
+
+    def test_tells_that_automation_hides_a_change(self):
+        self.app.background.automation.active = "Night"
+        self.addCleanup(setattr, self.app.background.automation, "active", None)
+        self.app._push()
+        self.app.update_idletasks()
+        self.assertIn("Night", self.app.status_text.cget("text"))
 
     def test_theme_changes_without_hiding_the_window(self):
         hidden = []

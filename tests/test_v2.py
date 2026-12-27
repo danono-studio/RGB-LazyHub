@@ -22,8 +22,8 @@ class V2(unittest.TestCase):
         with patch("subprocess.run", return_value=Mock(returncode=1)):
             self.assertIs(engine.autostart_command(), False)
 
-    def test_limited(self):
-        self.assertIn("RunLevel Limited", engine.autostart_script(True,"app","args","dir"))
+    def test_startup_without_a_prompt_at_every_logon(self):
+        self.assertIn("RunLevel Highest", engine.autostart_script(True,"app","args","dir"))
 
     def test_withdrawn(self):
         self.cfg["update_seen"] = "99.0.0"

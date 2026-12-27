@@ -14,17 +14,18 @@ from i18n import _pick, effect_name, t
 
 
 def center(app):
+    from window import C, Tabs  # that module opens this one
     c, bg = app.cfg, app.background
-    w = app._dialog(t("studio"))
+    w = app._dialog(t("studio"), resizable=True)
     w.geometry("680x530")
-    w.resizable(True, True)
     w.minsize(560, 400)
 
     def tr(zh, en):
         return _pick((zh, en))
 
     def label(parent, text, size=14, **kwargs):
-        item = ctk.CTkLabel(parent, text=text, font=app.font(size), anchor="w", justify="left", **kwargs)
+        item = ctk.CTkLabel(parent, text=text, font=app.font(size), text_color=C["text"],
+                            anchor="w", justify="left", **kwargs)
         item.pack(fill="x", padx=12, pady=5)
         return item
 
@@ -34,13 +35,16 @@ def center(app):
         return f
 
     def btn(parent, text, action):
-        b = ctk.CTkButton(parent, text=text, command=action, font=app.font(13), width=100, height=32)
+        b = app._button(parent, text, action, width=100)
         b.pack(side="left", padx=4)
         return b
 
     def menu(parent, values, action=None, width=200):
-        m = ctk.CTkOptionMenu(parent, values=values or ["—"], font=app.font(13), width=width,
-                              dynamic_resizing=False, command=action)
+        m = ctk.CTkOptionMenu(parent, values=values or ["—"], font=app.font(13), dropdown_font=app.font(13),
+                              width=width, height=32, corner_radius=8, dynamic_resizing=False, command=action,
+                              fg_color=C["row"], button_color=C["row_hover"], button_hover_color=C["border"],
+                              text_color=C["text"], dropdown_fg_color=C["card"], dropdown_hover_color=C["row_hover"],
+                              dropdown_text_color=C["text"])
         m.pack(side="left", padx=4)
         return m
 
@@ -57,7 +61,7 @@ def center(app):
     def health(p):
         label(p, tr("背景服務與裝置", "Services and devices"), 19)
         info = label(p, "")
-        devices = ctk.CTkTextbox(p, height=165, font=app.font(13))
+        devices = ctk.CTkTextbox(p, height=165, font=app.font(13), fg_color=C["row"], text_color=C["text"])
         devices.pack(fill="x", padx=12, pady=6)
         label(p, tr("時間代表最後一次成功送出指令，無法確認實際亮燈。", "Times show successful sends. Physical lighting is not verified."), 12)
         f = row(p)
@@ -82,7 +86,7 @@ def center(app):
                 stamp = tr("已停用", "Disabled")
             info.configure(text="OpenRGB   " + (tr("已連線", "Connected") if live else tr("未連線", "Disconnected"))
                            + "      " + tr("上次更新檢查   ", "Last update check   ") + stamp
-                           + "\n" + tr("權限   ", "Access   ") + ("Administrator" if eng.is_admin() else "Standard")
+                           + "\n" + tr("權限   ", "Access   ") + (tr("管理員", "Administrator") if eng.is_admin() else tr("一般", "Standard"))
                            + "      " + tr("自動場景   ", "Automatic profile   ") + (bg.automation.active or "—"))
             lines = []
             for d in app.devices or []:
@@ -111,7 +115,7 @@ def center(app):
         def toggle():
             c["paused"] = pause.get()
             refresh()
-        ctk.CTkCheckBox(f, text=tr("暫停自動化", "Pause automation"), command=toggle, variable=pause).pack(side="left", padx=16)
+        app._switch(f, tr("暫停自動化", "Pause automation"), pause, toggle).pack(side="left", padx=16)
 
         def add(game=False):
             name = profile.get()
@@ -134,13 +138,14 @@ def center(app):
                 draw()
 
         f = row(p)
-        a, b = [ctk.CTkEntry(f, width=80) for _ in range(2)]
+        a, b = [ctk.CTkEntry(f, width=80, font=app.font(13), justify="center", fg_color=C["row"],
+                             border_color=C["border"], text_color=C["text"]) for _ in range(2)]
         for box, value in [(a, "22:00"), (b, "07:00")]:
             box.insert(0, value)
             box.pack(side="left", padx=4)
         btn(f, tr("新增時段", "Add time"), add)
         btn(f, tr("選擇遊戲 EXE", "Add game EXE"), lambda: add(True))
-        listing = ctk.CTkScrollableFrame(p, height=180)
+        listing = ctk.CTkScrollableFrame(p, height=180, fg_color=C["bg"])
         listing.pack(fill="both", expand=True, padx=10, pady=8)
 
         def remove(r):
@@ -229,17 +234,23 @@ def center(app):
             value = colorchooser.askcolor(colors[k], parent=w)[1]
             if value:
                 colors[k] = value
-                buttons[k].configure(fg_color=value)
+                paint(k)
+
+        def paint(k):
+            light = sum(w * int(colors[k][i:i + 2], 16) for w, i in ((299, 1), (587, 3), (114, 5))) > 140000
+            buttons[k].configure(fg_color=colors[k], hover_color=colors[k], text_color="#121214" if light else "#ffffff")
         buttons = {k: btn(f, title, lambda k=k: pick(k)) for k, title in
                    [("color1", tr("主色", "Primary")), ("color2", tr("副色", "Secondary"))]}
         sliders = {}
         for k, title in [("brightness", tr("亮度", "Brightness")), ("speed", tr("速度", "Speed"))]:
             f = row(p)
-            ctk.CTkLabel(f, text=title, width=100).pack(side="left")
-            sliders[k] = ctk.CTkSlider(f, from_=0, to=100, width=310)
+            ctk.CTkLabel(f, text=title, width=60, anchor="w", font=app.font(13), text_color=C["text"]).pack(side="left", padx=4)
+            sliders[k] = ctk.CTkSlider(f, from_=0, to=100, number_of_steps=100, width=310, height=16, fg_color=C["row_hover"],
+                                       progress_color=C["accent"], button_color=C["accent"],
+                                       button_hover_color=C["accent_hover"])
             sliders[k].pack(side="left")
         reverse = tk.BooleanVar(w)
-        ctk.CTkCheckBox(p, text=tr("反向", "Reverse"), variable=reverse).pack(anchor="w", padx=15)
+        app._switch(p, tr("反向", "Reverse"), reverse, lambda: None).pack(anchor="w", padx=15)
         canvas = tk.Canvas(p, height=38, highlightthickness=0, bg="#171b26")
         canvas.pack(fill="x", padx=14, pady=12)
         state = label(p, "", 12)
@@ -252,9 +263,9 @@ def center(app):
             device = raw.rsplit("|", 1)[0]
             fx = c["zones"].get(raw, c["overrides"].get(device, c["global"]))
             effect.set(effect_name(fx["effect"]))
-            for k, b in buttons.items():
+            for k in buttons:
                 colors[k] = fx[k]
-                b.configure(fg_color=fx[k])
+                paint(k)
             for k, slider in sliders.items():
                 slider.set(fx[k])
             reverse.set(fx["reverse"])
@@ -299,10 +310,10 @@ def center(app):
         panel.pack(fill="both", expand=True)
         pages[tab](panel)
 
-    tabs = ctk.CTkSegmentedButton(w, values=list(pages), command=switch, font=app.font(14), height=36)
+    tabs = Tabs(w, [(name, name) for name in pages], switch, app.font(14), height=36)
     tabs.pack(fill="x", padx=22, pady=(20, 8))
     main.pack(fill="both", expand=True, padx=15, pady=6)
-    tabs.set(next(iter(pages)))
+    tabs.select(next(iter(pages)))
     switch(tabs.get())
     return w, switch, list(pages)
 

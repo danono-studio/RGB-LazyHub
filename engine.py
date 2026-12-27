@@ -247,7 +247,7 @@ def autostart_script(enabled, exe, args, folder):
             f"Register-ScheduledTask -TaskName {q(TASK_NAME)} -Force "
             f"-Action (New-ScheduledTaskAction -Execute {q(exe)} -Argument {q(args)} -WorkingDirectory {q(folder)}) "
             f"-Trigger (New-ScheduledTaskTrigger -AtLogOn -User {user}) "
-            f"-Principal (New-ScheduledTaskPrincipal -UserId {user} -LogonType Interactive -RunLevel Limited) "
+            f"-Principal (New-ScheduledTaskPrincipal -UserId {user} -LogonType Interactive -RunLevel Highest) "
             "-Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries "
             "-ExecutionTimeLimit ([TimeSpan]::Zero))"
         )
